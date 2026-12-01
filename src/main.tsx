@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent, ReactNode } from 'react'
+import type { FormEvent, PointerEvent, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BookHeart, Camera, ChevronLeft, ChevronRight, Download, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { exportBackup, list, readBackup, remove, save, supportsImage } from './data'
 import type { Entry, Kind } from './data'
+import { animateDock, animateRoom, liftDialog, motionEnabled, settleDialog } from './motion'
 import './style.css'
 
 const sections = {
@@ -48,9 +50,46 @@ function useImage(image?: Blob) {
 function Modal({ children, title, onClose, wide = false }: { children: ReactNode; title: string; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const headingId = useId()
-  useEffect(() => { ref.current?.showModal() }, [])
+  const drag = useRef<{ id: number; start: number; offset: number; time: number } | undefined>(undefined)
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    dialog.showModal()
+    const animation = liftDialog(dialog)
+    return () => animation?.cancel()
+  }, [])
+
+  function beginDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || !ref.current) return
+    ref.current.getAnimations().forEach(animation => animation.cancel())
+    drag.current = { id: event.pointerId, start: event.clientY, offset: 0, time: event.timeStamp }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (!current || current.id !== event.pointerId || !ref.current) return
+    current.offset = Math.max(0, event.clientY - current.start)
+    if (motionEnabled()) ref.current.style.transform = `translateY(${current.offset}px)`
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (!current || current.id !== event.pointerId || !ref.current) return
+    drag.current = undefined
+    const { offset, time } = current
+    if (event.type === 'pointerup' && (offset > 105 || (offset > 42 && offset / Math.max(1, event.timeStamp - time) > .65))) {
+      onClose()
+      ref.current?.style.removeProperty('transform')
+    } else {
+      settleDialog(ref.current, offset)
+    }
+  }
+
   return <dialog ref={ref} aria-labelledby={headingId} className={wide ? 'wide' : ''} onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => { if (event.target === ref.current) onClose() }}>
+    <div className="dialog-grip" aria-hidden="true" onPointerDown={beginDrag} onPointerMove={moveDrag}
+      onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}/>
     <div className="dialog-body">
       <header className="dialog-head"><h2 id={headingId}>{title}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={21}/></button></header>
       {children}
@@ -142,6 +181,12 @@ function RecordCard({ entry, onEdit, onRemove, onFavorite, onView }: { entry: En
 
 function App() {
   const [page, setPage] = useState(initialPage)
+  const currentPage = useRef(page)
+  const main = useRef<HTMLElement>(null)
+  const lens = useRef<HTMLSpanElement>(null)
+  const pageMotion = useRef<Animation | undefined>(undefined)
+  const homeScroll = useRef(0)
+  const [advancedMotion, setAdvancedMotion] = useState(() => preference('zhiyao-motion', 'on') !== 'off')
   const [entries, setEntries] = useState<Entry[]>([])
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
@@ -166,10 +211,49 @@ function App() {
   async function refresh() { setEntries(await list()); setReady(true); setStorageError('') }
   useEffect(() => { refresh().catch(error => setStorageError(message(error))) }, [])
   useEffect(() => {
-    const change = () => { setPage(initialPage()); setSearch(''); setCategory(''); setFavorite(false); setNotice(''); window.scrollTo(0, 0) }
+    const change = () => {
+      const before = currentPage.current
+      const after = initialPage()
+      if (before === after || !main.current || !lens.current) return
+      const shared = before === 'home' ? after : after === 'home' ? before : undefined
+      const selector = shared ? `[data-room="${shared}"]` : ''
+      const from = selector ? main.current.querySelector(selector)?.getBoundingClientRect() : undefined
+      const dockLeft = lens.current.getBoundingClientRect().left
+      pageMotion.current?.cancel()
+      if (before === 'home') homeScroll.current = window.scrollY
+      currentPage.current = after
+      flushSync(() => {
+        setPage(after)
+        setSearch('')
+        setCategory('')
+        setFavorite(false)
+        setNotice('')
+        setEditor(undefined)
+        setPreview(undefined)
+        setDeleting(undefined)
+        setPendingBackup(undefined)
+      })
+      window.scrollTo(0, after === 'home' ? homeScroll.current : 0)
+      animateDock(lens.current, dockLeft)
+      pageMotion.current = animateRoom(main.current, from, selector ? main.current.querySelector(selector) : null)
+    }
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
+  useEffect(() => {
+    const apply = () => {
+      document.documentElement.dataset.motion = advancedMotion ? 'on' : 'off'
+      if (!motionEnabled()) {
+        pageMotion.current?.cancel()
+        lens.current?.getAnimations().forEach(animation => animation.cancel())
+      }
+    }
+    apply()
+    const system = matchMedia('(prefers-reduced-motion: reduce)')
+    system.addEventListener('change', apply)
+    try { localStorage.setItem('zhiyao-motion', advancedMotion ? 'on' : 'off') } catch { /* Session-only preference. */ }
+    return () => system.removeEventListener('change', apply)
+  }, [advancedMotion])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme }
@@ -215,9 +299,9 @@ function App() {
 
   return <div className="shell" data-period={period}>
     <header className="mast"><a className="brand" href="#home"><Flower2/> 知遥的小屋</a><a href="#me" aria-label="个人设置"><Settings size={20}/></a></header>
-    <nav className="dock" data-active={active} aria-label="小屋导航">{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={19}/>{title}</a>)}</nav>
+    <nav className="dock" data-active={active} aria-label="小屋导航"><span ref={lens} className="dock-lens" aria-hidden="true"/>{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={19}/>{title}</a>)}</nav>
     <div className="workspace">
-      <main className="main" id="main">
+      <main className="main" id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
         {page === 'home' && <>
           <div className="welcome"><div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>{dragon && <Dragon/>}</div>
@@ -227,12 +311,12 @@ function App() {
               const { title, icon: Icon, color } = sections[key]
               const count = entries.filter(entry => entry.kind === key).length
               const unit = isGallery(key) ? '张照片' : key === 'role' ? '份档案' : '条记录'
-              return <a className={`room ${color} room-${key}`} key={key} href={'#' + key}>
+              return <a className={`room ${color} room-${key}`} key={key} data-room={key} href={'#' + key}>
                 <span className="feature-icon"><Icon size={21}/></span>
                 <span>{title}{ready && <small>{count} {unit}</small>}</span>
               </a>
             })}
-            <a className="room peach" href="#backup"><span className="feature-icon"><Download size={21}/></span><span>数据备份<small>导入与导出</small></span></a>
+            <a className="room peach" data-room="backup" href="#backup"><span className="feature-icon"><Download size={21}/></span><span>数据备份<small>导入与导出</small></span></a>
           </div>
           <button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind: 'memory' })}><PenLine size={16}/> 写一笔</button>
         </>}
@@ -249,12 +333,13 @@ function App() {
               </label>)}</div>
             </fieldset>
             <label className="setting-row">显示小龙伙伴<input className="switch" type="checkbox" role="switch" checked={dragon} onChange={event => setDragon(event.target.checked)}/></label>
+            <label className="setting-row">高级动效<input className="switch" type="checkbox" role="switch" checked={advancedMotion} onChange={event => setAdvancedMotion(event.target.checked)}/></label>
           </div>
           <h2 className="rooms-title">数据管理</h2>
           <a className="management-link" href="#backup"><Download size={20}/> 数据备份 <ChevronRight size={17}/></a>
         </>}
         {section && <>
-          <div className="page-heading"><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
+          <div className="page-heading" data-room={page}><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
           {page !== 'role' && pageEntries.length > 0 && <div className="toolbar">
             <label className="search"><Search size={18}/><input aria-label="搜索记录" value={search} onChange={event => setSearch(event.target.value)} placeholder={page === 'memory' ? '搜索标题、正文或分类' : '搜索名称、备注或分类'}/></label>
             {categories.length > 0 && <select aria-label="分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(value => <option value={value} key={value}>{value}</option>)}</select>}
@@ -271,7 +356,7 @@ function App() {
           </div>}
         </>}
         {page === 'backup' && <>
-          <div className="page-heading"><div><h1>数据备份</h1><p>把小屋的照片、档案与回忆随身带走</p></div></div>
+          <div className="page-heading" data-room="backup"><div><h1>数据备份</h1><p>把小屋的照片、档案与回忆随身带走</p></div></div>
           <div className="backup-grid">
             <article className="feature rose"><span className="feature-icon"><Download size={24}/></span><h3>导出备份</h3><p>下载包含原图和文字的 JSON 文件。请将文件存放在安全的位置。</p><button className="button primary" disabled={!ready || working} onClick={() => perform(async () => {
               const raw = await exportBackup(await list())
