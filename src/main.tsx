@@ -15,6 +15,14 @@ const sections = {
 }
 type Page = 'home' | 'backup' | 'me' | Kind
 const keys = Object.keys(sections) as Kind[]
+const roomOrder: Kind[] = ['photo', 'memory', 'role', 'face', 'wardrobe']
+const themes = [
+  { value: 'system', label: '跟随系统' },
+  { value: 'light', label: '奶油暖粉' },
+  { value: 'dark', label: '玫瑰夜色' },
+  { value: 'mint', label: '清新晨光' },
+]
+const defaultNickname = '阿轩'
 const isGallery = (kind: Page) => kind === 'photo' || kind === 'face'
 const date = (value: number) => new Date(value).toLocaleDateString('zh-CN')
 const initialPage = (): Page => {
@@ -57,7 +65,7 @@ function Dragon() {
     <span className="dragon-message" aria-live="polite">{greetings[greeting]}</span>
     <button className="dragon-button" aria-label="摸摸小龙" onClick={() => setGreeting(value => (value + 1) % greetings.length)}>
       <span className="dragon-sparkle">✧</span>
-      <span className="dragon-art" aria-hidden="true"><i className="tail"/><i className="wing left"/><i className="wing right"/><i className="dragon-body"/><i className="foot left"/><i className="foot right"/><i className="horn left"/><i className="horn right"/><i className="dragon-head"><i className="eye left"/><i className="eye right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></i></span>
+      <span className="dragon-pose" key={greeting}><span className="dragon-art" aria-hidden="true"><i className="tail"/><i className="wing left"/><i className="wing right"/><i className="dragon-body"/><i className="foot left"/><i className="foot right"/><i className="horn left"/><i className="horn right"/><i className="dragon-head"><i className="eye left"/><i className="eye right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></i></span></span>
     </button>
   </div>
 }
@@ -147,6 +155,7 @@ function App() {
   const [pendingBackup, setPendingBackup] = useState<Entry[]>()
   const [working, setWorking] = useState(false)
   const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
+  const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -173,6 +182,9 @@ function App() {
     try { localStorage.setItem('zhiyao-dragon', dragon ? 'show' : 'hide') } catch { /* Session-only preference. */ }
   }, [dragon])
   useEffect(() => {
+    try { localStorage.setItem('zhiyao-nickname', nickname.trim()) } catch { /* Session-only preference. */ }
+  }, [nickname])
+  useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 4400)
     return () => clearTimeout(timer)
@@ -197,10 +209,9 @@ function App() {
   const hour = now.getHours()
   const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
   const LightIcon = period === '夜深了' ? Moon : Sun
-  const shortcuts = <div className="rooms">{keys.map(key => {
-    const { title, icon: Icon, color } = sections[key]
-    return <a className={'room ' + color} key={key} href={'#' + key}><span className="feature-icon"><Icon/></span><span>{title}<small>{entries.filter(e => e.kind === key).length} {isGallery(key) ? '张照片' : key === 'role' ? '份档案' : '条记录'}</small></span><ChevronRight size={16}/></a>
-  })}<a className="room peach" href="#backup"><span className="feature-icon"><Download/></span><span>数据备份<small>导入与导出</small></span><ChevronRight size={16}/></a></div>
+  const filtered = Boolean(search.trim() || category || favorite)
+  const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
+  const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
 
   return <div className="shell" data-period={period}>
     <header className="mast"><a className="brand" href="#home"><Flower2/> 知遥的小屋</a><a href="#me" aria-label="个人设置"><Settings size={20}/></a></header>
@@ -209,19 +220,42 @@ function App() {
       <main className="main" id="main">
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
         {page === 'home' && <>
-          <div className="welcome"><div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，知遥<span>。</span></h1></div>{dragon && <Dragon/>}</div>
-          <div className="diary-strip"><BookHeart size={28}/><div><h2>今日手账</h2><p>此刻，有什么想记住的？</p></div><button className="button primary" disabled={!ready} onClick={() => setEditor({kind:'memory'})}><PenLine size={16}/> 写一笔</button></div>
-          <h2 className="rooms-title">探索小屋</h2>{shortcuts}
+          <div className="welcome"><div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>{dragon && <Dragon/>}</div>
+          <h2 className="rooms-title">探索小屋</h2>
+          <div className="rooms">
+            {roomOrder.map(key => {
+              const { title, icon: Icon, color } = sections[key]
+              const count = entries.filter(entry => entry.kind === key).length
+              const unit = isGallery(key) ? '张照片' : key === 'role' ? '份档案' : '条记录'
+              return <a className={`room ${color} room-${key}`} key={key} href={'#' + key}>
+                <span className="feature-icon"><Icon size={21}/></span>
+                <span>{title}{ready && <small>{count} {unit}</small>}</span>
+              </a>
+            })}
+            <a className="room peach" href="#backup"><span className="feature-icon"><Download size={21}/></span><span>数据备份<small>导入与导出</small></span></a>
+          </div>
+          <button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind: 'memory' })}><PenLine size={16}/> 写一笔</button>
         </>}
         {page === 'me' && <>
           <div className="page-heading"><h1>我的小屋</h1></div>
-          <div className="preferences"><label>外观主题<select value={theme} onChange={e => setTheme(e.target.value)}><option value="system">跟随系统</option><option value="light">奶油暖粉</option><option value="dark">玫瑰夜色</option><option value="mint">清新晨光</option></select></label>
-          <label>显示小龙伙伴<input type="checkbox" checked={dragon} onChange={e => setDragon(e.target.checked)}/></label></div>
-          <h2 className="rooms-title">小屋功能</h2>{shortcuts}
+          <div className="preferences">
+            <label className="setting-row">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label>
+            <fieldset className="theme-picker">
+              <legend>外观主题</legend>
+              <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
+                <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
+                <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>
+                <span>{label}</span>
+              </label>)}</div>
+            </fieldset>
+            <label className="setting-row">显示小龙伙伴<input className="switch" type="checkbox" role="switch" checked={dragon} onChange={event => setDragon(event.target.checked)}/></label>
+          </div>
+          <h2 className="rooms-title">数据管理</h2>
+          <a className="management-link" href="#backup"><Download size={20}/> 数据备份 <ChevronRight size={17}/></a>
         </>}
         {section && <>
-          <div className="page-heading"><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
-          {page !== 'role' && <div className="toolbar">
+          <div className="page-heading"><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
+          {page !== 'role' && pageEntries.length > 0 && <div className="toolbar">
             <label className="search"><Search size={18}/><input aria-label="搜索记录" value={search} onChange={event => setSearch(event.target.value)} placeholder={page === 'memory' ? '搜索标题、正文或分类' : '搜索名称、备注或分类'}/></label>
             {categories.length > 0 && <select aria-label="分类筛选" value={category} onChange={event => setCategory(event.target.value)}><option value="">全部分类</option>{categories.map(value => <option value={value} key={value}>{value}</option>)}</select>}
             {isGallery(page) && <button className={'button secondary ' + (favorite ? 'selected' : '')} aria-pressed={favorite} onClick={() => setFavorite(value => !value)}><Heart size={17} fill={favorite ? 'currentColor' : 'none'}/> 仅看收藏</button>}
@@ -229,7 +263,12 @@ function App() {
           {!ready ? <p role="status">正在读取本地数据…</p> : visible.length ? <div className="record-grid">
             {visible.map(entry => <RecordCard key={entry.id} entry={entry} onEdit={() => setEditor({ kind: entry.kind, entry })} onView={() => setPreview(entry)} onRemove={() => setDeleting(entry)}
               onFavorite={() => perform(async () => { await save([{ ...entry, favorite: !entry.favorite }]); await refresh() }, entry.favorite ? '已取消收藏' : '已收藏')}/>)}
-          </div> : <div className="empty"><span className={'feature-icon ' + section.color}><section.icon size={29}/></span><h2>{pageEntries.length ? '没有找到匹配的记录' : '这里还没有记录'}</h2><p>{pageEntries.length ? '试试其他关键词或调整筛选条件。' : '点击上方按钮，放进第一份收藏。'}</p></div>}
+          </div> : <div className="empty">
+            <span className={'empty-art ' + section.color} aria-hidden="true"><section.icon size={34} strokeWidth={1.45}/></span>
+            <h2>{emptyTitle}</h2>
+            <p>{filtered ? '试试其他关键词或清除筛选。' : page === 'photo' ? '把喜欢的照片收进这里。' : page === 'memory' ? '今天的一件小事，也值得记下来。' : '添加一份记录，慢慢填满这里。'}</p>
+            {filtered ? <button className="button secondary" onClick={clearFilters}>清除筛选</button> : section.action && <button className="button primary" onClick={() => setEditor({ kind: page as Kind })}><Plus size={17}/>{section.action}</button>}
+          </div>}
         </>}
         {page === 'backup' && <>
           <div className="page-heading"><div><h1>数据备份</h1><p>把小屋的照片、档案与回忆随身带走</p></div></div>
