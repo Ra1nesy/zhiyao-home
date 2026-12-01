@@ -5,6 +5,7 @@ import { Glass, JournalAdd, Modal, PageHeading } from '../appearance-ui'
 import { useLongPress } from '../long-press'
 import { dayKey, validDay } from '../journal'
 import { saveLocalFile } from '../platform'
+import { autoCourseColor, displayedCourseColors, sameCourseName } from './course-color'
 import { timetableBlocks } from './timetable-layout'
 import { compareTodos, conflicts, coursesFor, courseWeeks, dayStatus, daysBetween, localDay, plusDays, statistics, teachingWeek, weekSpec, weekStart } from './calendar'
 import { exportStudy, importStudy, parseStudy, siteUrl } from './import'
@@ -27,6 +28,10 @@ export function remaining(seconds: number) {
 
 type Change = (data:Study)=>Promise<void>
 function CourseForm({course,study,save,close}: {course:Course;study:Study;save:Change;close:()=>void}) {
+  const [name,setName]=useState(course.name)
+  const [manualColor,setManualColor]=useState<string>()
+  const adding=!study.courses.some(item=>item.id===course.id)
+  const color=manualColor??(adding?autoCourseColor(name,study.courses):displayedCourseColors(study.courses).get(course.id)??course.color)
   const [mode,setMode]=useState(course.weeks.length?'specific':'range')
   const [error,setError]=useState('')
   const [pending,setPending]=useState(false)
@@ -40,7 +45,12 @@ function CourseForm({course,study,save,close}: {course:Course;study:Study;save:C
   async function submit(next: Course) {
     if(pending) return
     setPending(true)
-    try { await save({...study,courses:[...study.courses.filter(item=>item.id!==next.id),next]});close() }
+    try {
+      const courses=study.courses.filter(item=>item.id!==next.id).map(item=>
+        manualColor && sameCourseName(item.name,next.name) ? {...item,color:next.color} : item)
+      await save({...study,courses:[...courses,next]})
+      close()
+    }
     catch(e) {setError(String(e))}
     finally {setPending(false)}
   }
@@ -55,14 +65,14 @@ function CourseForm({course,study,save,close}: {course:Course;study:Study;save:C
     const startWeek=weeks[0]??Math.min(+val('first'),+val('last'))
     const endWeek=weeks.at(-1)??Math.max(+val('first'),+val('last'))
     const next:Course={...course,name:val('name'),teacher:val('teacher'),location:val('location'),credit:+val('credit'),
-      start:min,end:max,day:editorDay,color:val('color'),startWeek,endWeek,weeks,oe:mode==='range'?val('parity') as Course['oe']:'all'}
+      start:min,end:max,day:editorDay,color:manualColor??(adding?color:course.color),startWeek,endWeek,weeks,oe:mode==='range'?val('parity') as Course['oe']:'all'}
     if (conflicts(next,study.courses).length) setReview(next)
     else void submit(next)
   }
   return <form onSubmit={collect} className="study-form">
-    <label>课程名称<input name="name" required maxLength={100} defaultValue={course.name}/></label>
+    <label>课程名称<input name="name" required maxLength={100} value={name} onChange={event=>setName(event.target.value)}/></label>
     <div className="study-form-pair"><label>教师<input name="teacher" defaultValue={course.teacher}/></label><label>教室<input name="location" defaultValue={course.location}/></label></div>
-    <div className="study-form-pair"><label>学分<input name="credit" type="number" min="0" step=".1" required defaultValue={course.credit}/></label><label>课程颜色<input name="color" type="color" defaultValue={course.color}/></label></div>
+    <div className="study-form-pair"><label>学分<input name="credit" type="number" min="0" step=".1" required defaultValue={course.credit}/></label><label>课程颜色<input name="color" type="color" value={color} onChange={event=>setManualColor(event.target.value)}/></label></div>
     <label>星期<select value={editorDay} onChange={e=>setEditorDay(+e.target.value)}>{weekdays.map((day,i)=><option key={day} value={i+1}>{day}</option>)}</select></label>
     <div className="study-form-pair">{[['开始节次',editorStart,setEditorStart],['结束节次',editorEnd,setEditorEnd]].map(([label,value,change])=><label key={String(label)}>{String(label)}
       <select value={Number(value)} onChange={e=>(change as (value:number)=>void)(+e.target.value)}>{study.term.periods.map((period,i)=><option key={i} value={i}>{period.name} · {period.start}</option>)}</select>
@@ -80,11 +90,12 @@ function CourseForm({course,study,save,close}: {course:Course;study:Study;save:C
   </form>
 }
 
-function CourseButton({course, clash, open, edit, style}: {course:Course;clash:boolean;open:()=>void;edit:()=>void;style:CSSProperties}) {
+function CourseButton({course, color, clash, open, edit, style}: {course:Course;color:string;clash:boolean;open:()=>void;edit:()=>void;style:CSSProperties}) {
   const hold=useLongPress<HTMLButtonElement>(edit)
   return <button type="button" className="study-course" data-clash={clash} aria-label={course.name+(clash?'，课程冲突':'')}
-    style={{...style,'--course-color':course.color} as CSSProperties} {...hold} onClick={open}>
-    <strong>{course.name}</strong>{clash&&<small className="study-clash">冲突</small>}
+    style={{...style,'--course-color':color} as CSSProperties} {...hold} onClick={open}>
+    <strong title={course.name}>{course.name}</strong>
+    {!clash&&<small className="course-week-note">{course.weeks.length?'指定周':course.oe==='odd'?'单周':course.oe==='even'?'双周':''}</small>}{clash&&<small className="study-clash">冲突</small>}
   </button>
 }
 
@@ -106,7 +117,8 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
   const [deleteError,setDeleteError]=useState('')
   const [savingDelete,setSavingDelete]=useState(false)
   const swipe=useRef<{x:number;y:number}|null>(null)
-  const start=weekStart(study.term.start,week)
+  const start=weekStart(study.term.start||dayKey(now),week)
+  const colors=displayedCourseColors(study.courses)
   const rows=study.term.periods.map((period,i)=>({period,i})).filter(({period})=>!period.hidden)
   const columns=weekdays.map((label,i)=>{
     const date=start?plusDays(start,i):undefined
@@ -130,19 +142,21 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
       </div>
       <button className="icon-button" aria-label="下一教学周" disabled={week>=40} onClick={()=>updateWeek(week+1)}><ChevronRight/></button>
     </div>
-    <Glass as="div" className="study-grid" onTouchStart={e=>{const point=e.touches[0];swipe.current=e.touches.length===1?{x:point.clientX,y:point.clientY}:null}}
+    <Glass as="div" className="study-grid" style={{'--period-count':Math.max(1,rows.length)} as CSSProperties} onTouchStart={e=>{const point=e.touches[0];swipe.current=e.touches.length===1?{x:point.clientX,y:point.clientY}:null}}
       onTouchCancel={()=>{swipe.current=null}}
       onTouchEnd={e=>{
         const first=swipe.current,point=e.changedTouches[0];swipe.current=null
         if(first&&point&&Math.abs(point.clientX-first.x)>=42&&Math.abs(point.clientX-first.x)>Math.abs(point.clientY-first.y)*1.3) updateWeek(week+(point.clientX<first.x?1:-1))
       }}>
       <span className="study-grid-corner visually-hidden">节次</span>
-      <div className="study-period-axis"><span aria-hidden="true"/>{rows.map(({period,i})=><span key={i} title={period.name+' '+period.start+'–'+period.end}>{i+1}</span>)}</div>
+      <div className="study-period-axis"><span aria-hidden="true"/>{rows.map(({period,i},row)=><div key={i} className="study-period-label" title={period.name+' '+period.start+'–'+period.end}>
+        <b>{/^第\s*\d+\s*节$/.test(period.name)?<>第<span>{row+1}</span>节</>:<><span>{row+1}</span> {period.name}</>}</b><small>{period.start}–{period.end}</small>
+      </div>)}</div>
       {columns.map(({label,date:day,status,list},column)=>{
         const blocks=timetableBlocks(list,rows.map(({i})=>i))
         return <div className="study-day-column" key={label}>
-          <button className="study-day" aria-label={label+(day?' '+shortDay(day):'')} disabled={!day} onClick={()=>setDate(day)}>
-            <b>{label.slice(-1)}</b>{day&&<small>{day.getDate()}</small>}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
+          <button className="study-day" aria-current={day&&dayKey(day)===dayKey(now)?'date':undefined} aria-label={label+(day?' '+shortDay(day):'')} disabled={!day} onClick={()=>setDate(day)}>
+            <b>{label}</b>{day&&<small>{shortDay(day)}</small>}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
           </button>
           <div className="study-day-slots" data-off={status.type==='off'}>
             {rows.map(({period,i},row)=><div key={i} className="study-slot" style={{gridRow:row+1}}>
@@ -150,7 +164,7 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
                 <button className="study-slot-add" aria-label={`添加${label}${period.name}课程`} title={period.name+' · '+period.start}
                   onClick={()=>setEdit(emptyCourse(status.day||column+1,i))}>+</button>}
             </div>)}
-            {blocks.map(({course, first,last,lane,lanes})=><CourseButton key={course.id} course={course}
+            {blocks.map(({course, first,last,lane,lanes})=><CourseButton key={course.id} course={course} color={colors.get(course.id)??course.color}
               clash={list.some(other=>other.id!==course.id&&other.start<=course.end&&other.end>=course.start)}
               style={{gridRow:`${first+1} / ${last+2}`,width:`calc(${100/lanes}% - 2px)`,marginInlineStart:`calc(${lane*100/lanes}% + 1px)`}}
               open={()=>setDetail(course)} edit={()=>{setDetail(undefined);setEdit(course)}}/>)}
@@ -160,7 +174,7 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
     </Glass>
     {help&&<Modal title="课表帮助" onClose={()=>setHelp(false)}>
       <p>点按空白节次添加课程，点按已有课程查看详情，长按可编辑。左右滑动课表切换教学周。</p>
-      <p>点按周次可以跳转到指定教学周。查看其他周时，点「当前周」返回。</p>
+      <p>点按周次可以跳转到指定教学周。隐藏节次会跳过显示，已有课程仍对应原节次和上下课时间。</p>
       {!study.term.start&&<a className="button secondary" href="#study-term">设置学期开始日期</a>}
     </Modal>}
     {detail&&<Modal className="study-panel" title={detail.name} onClose={()=>setDetail(undefined)}>
@@ -240,6 +254,7 @@ function StudyItemTitle({name, open, edit}: {name:string;open:()=>void;edit?:()=
 }
 function StudyList({study, type, now, save, journalQuery}: {study:Study;type:ListKey;now:Date;save:Change;journalQuery?:string}) {
   const [detail,setDetail]=useState<ListItem>()
+  const [quick,setQuick]=useState(false)
   const [query,setQuery]=useState(()=>sessionStorage.getItem('zhiyao-journal-'+type)??'')
   const [formItem,setFormItem]=useState<ListItem|'new'>()
   const [deleting,setDeleting]=useState<ListItem>()
@@ -282,6 +297,17 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
     void update([...items.filter(entry=>entry.id!==id),record]).then(ok=>{if(ok)setFormItem(undefined)})
   }
   const show=(entry:ListItem|'new')=>{setNotice('');setDetail(undefined);setFormItem(entry)}
+  function view(entry:ListItem, menu=false) {setQuick(menu);setDetail(entry)}
+  const today=dayKey(now)
+  const dueToday=study.todos.filter(todo=>todo.due===today)
+  const complete=dueToday.filter(todo=>todo.done).length
+  const todoGroups=[
+    {name:'今日待办',entries:matches.filter(entry=>'done'in entry&&!entry.done&&entry.due===today)},
+    {name:'其他待办',entries:matches.filter(entry=>'done'in entry&&!entry.done&&entry.due!==today)},
+    {name:'已完成',entries:matches.filter(entry=>'done'in entry&&entry.done)},
+  ]
+  const empty=<div className="journal-empty"><b>{(journalQuery??query).trim()?'没有找到匹配的'+title:'还没有'+title}</b>
+    {journalQuery!==undefined&&<p>{(journalQuery??query).trim()?'试试其他关键词。':type==='todos'?'点「＋」添加一件待办。':'点「＋」保存一条备忘。'}</p>}</div>
   return <>
     {journalQuery!==undefined?<JournalAdd label={'添加'+title} onClick={()=>show('new')}/>:<div className="toolbar journal-tools">
       <label className="search"><Search size={18}/><input aria-label={'搜索'+title} placeholder={'搜索'+title} value={query} onChange={event=>{
@@ -289,31 +315,42 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
       }}/></label>
       <button className="button primary" onClick={()=>show('new')}><Plus size={17}/> 添加{title}</button>
     </div>}
-    <div className={journalQuery===undefined?"study-list":"study-list journal-study-list"}>
-      {matches.length?matches.map(entry=>{
-        const name=nameOf(entry)
-        const difference='date'in entry?daysBetween(now,localDay(entry.date)):undefined
-        return <Glass as="article" key={entry.id} className="study-surface study-item" data-done={'done'in entry?entry.done:undefined}>
-          {'done'in entry&&<label className="study-check"><input aria-label={`完成 ${name}`} type="checkbox" checked={entry.done} disabled={busy}
-            onChange={()=>void update(items.map(other=>other.id===entry.id?{...entry,done:!entry.done}:other))}/></label>}
-          <div>
-            <h3 className={'done'in entry&&entry.done?'study-done':undefined}><StudyItemTitle name={name} open={()=>setDetail(entry)} edit={'done'in entry?()=>show(entry):undefined}/></h3>
-            {'due'in entry&&<small>{[entry.top?'置顶':'',priority[entry.pri],entry.due].filter(Boolean).join(' · ')}</small>}
-            {'body'in entry&&<p className="entry-text">{entry.body}</p>}
-            {'kind'in entry&&<small>{dateKinds[entry.kind]} · {entry.date} · {difference===0?'今天':difference!>0?`还有 ${difference} 天`:`已过 ${Math.abs(difference!)} 天`}</small>}
-            {'url'in entry&&<a href={entry.url} target="_blank" rel="noopener noreferrer" className="study-start-link">{entry.url}</a>}
-          </div>
-          {journalQuery===undefined&&<button className="icon-button" aria-label={name+'的更多操作'} onClick={()=>setDetail(entry)}><Ellipsis size={18}/></button>}
+    {type==='todos'?<div className="journal-study-list todo-list">
+      <Glass as="div" className="todo-progress">
+        <div><strong>今日进度</strong><small>已完成 {complete} / {dueToday.length} 项</small></div>
+        <span className="todo-ring" aria-hidden="true" style={{'--todo-progress':(dueToday.length?complete/dueToday.length*100:0)+'%'} as CSSProperties}/>
+      </Glass>
+      {!matches.length&&empty}
+      {todoGroups.filter(group=>group.entries.length).map(group=><section key={group.name} className="todo-group">
+        <h2>{group.name}</h2>
+        <Glass as="div" layer="group" className="todo-group-items">
+          {group.entries.map(entry=>'done'in entry&&<article className="todo-row" key={entry.id} data-done={entry.done}>
+            <label className="todo-check"><input aria-label={(entry.done ? '恢复 ' : '完成 ') + entry.text} type="checkbox" checked={entry.done} disabled={busy}
+              onChange={()=>void update(items.map(other=>other.id===entry.id?{...entry,done:!entry.done}:other))}/></label>
+            <div><StudyItemTitle name={entry.text} open={()=>view(entry)} edit={()=>view(entry,true)}/>
+              {(entry.top||entry.pri>0||entry.due)&&<small>{[entry.top?'置顶':'', entry.pri>0?priority[entry.pri]:'',entry.due].filter(Boolean).join(' · ')}</small>}
+            </div>
+          </article>)}
         </Glass>
-      }):<div className="journal-empty"><b>{(journalQuery??query).trim()?'没有找到匹配的'+title:'还没有'+title}</b>
-        {journalQuery!==undefined&&<p>{(journalQuery??query).trim()?'试试其他关键词。':type==='todos'?'点「＋」添加一件待办。':'点「＋」保存一条备忘。'}</p>}</div>}
-    </div>
-    {detail&&<Modal className="study-panel" title={nameOf(detail)} onClose={()=>setDetail(undefined)}>
-      {'body'in detail&&<p className="entry-text">{detail.body}</p>}
-      {'due'in detail&&<p>{[priority[detail.pri],detail.due].filter(Boolean).join(' · ')}</p>}
-      {'date'in detail&&<p>{detail.date}</p>}
-      {'url'in detail&&<a href={detail.url} target="_blank" rel="noopener noreferrer">{detail.url}</a>}
-      <div className="study-actions"><button className="button secondary" onClick={()=>show(detail)}>编辑</button>
+      </section>)}
+    </div>:<div className={type==='memos'?'journal-study-list memo-grid':'study-list'}>
+      {matches.length?matches.map(entry=><Glass as="article" key={entry.id} className={type==='memos'?'memo-note':'study-surface study-item'}>
+        <div>
+          <h3><StudyItemTitle name={nameOf(entry)} open={()=>view(entry)} edit={()=>view(entry,true)}/></h3>
+          {'body'in entry&&<><p className="entry-text">{entry.body}</p><small>{new Date(entry.t).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})}</small></>}
+          {'kind'in entry&&<small>{dateKinds[entry.kind]} · {entry.date} · {daysBetween(now,localDay(entry.date))} 天</small>}
+          {'url'in entry&&<a href={entry.url} target="_blank" rel="noopener noreferrer" className="study-start-link">{entry.url}</a>}
+        </div>
+        {journalQuery===undefined&&<button className="icon-button" aria-label={nameOf(entry)+'的更多操作'} onClick={()=>view(entry,true)}><Ellipsis size={18}/></button>}
+      </Glass>):empty}
+    </div>}
+    {detail&&<Modal className="study-panel" title={quick?nameOf(detail)+' · 快捷操作':nameOf(detail)} onClose={()=>setDetail(undefined)}>
+      {!quick&&'body'in detail&&<p className="entry-text">{detail.body}</p>}
+      {!quick&&'due'in detail&&<p>{[priority[detail.pri],detail.due].filter(Boolean).join(' · ')}</p>}
+      {!quick&&'date'in detail&&<p>{detail.date}</p>}
+      {!quick&&'url'in detail&&<a href={detail.url} target="_blank" rel="noopener noreferrer">{detail.url}</a>}
+      <div className="study-actions">{quick&&<button className="button secondary" onClick={()=>setQuick(false)}>查看</button>}
+        <button className="button secondary" onClick={()=>show(detail)}>编辑</button>
         <button className="button secondary" onClick={()=>{setNotice('');setDeleting(detail);setDetail(undefined)}}>删除</button></div>
     </Modal>}
     {notice&&!formItem&&!deleting&&<p role="alert">{notice}</p>}

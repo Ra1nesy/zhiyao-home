@@ -5,7 +5,7 @@ import { useLongPress } from './long-press'
 import { journalDay } from './journal'
 import { useImage } from './wallpaper'
 
-type Actions = { favorite: (entry: Entry) => void; view: (entry: Entry) => void; manage: (entry: Entry) => void }
+type Actions = { favorite: (entry: Entry) => void; view: (entry: Entry, quick?: boolean) => void; manage: (entry: Entry) => void }
 
 function GalleryTile({ entry, actions, selected, onSelect }: { entry: Entry; actions: Actions; selected: boolean; onSelect?: () => void }) {
   const url = useImage(entry.image)
@@ -34,6 +34,21 @@ function Outfit({ entry, actions }: { entry: Entry; actions: Actions }) {
   </article>
 }
 
+function JournalCard({entry, actions}: {entry:Entry;actions:Actions}) {
+  const day=journalDay(entry)
+  const weekday=new Date(day+'T12:00:00').toLocaleDateString('zh-CN',{weekday:'long'})
+  const time=new Date(entry.updated).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
+  const hold=useLongPress<HTMLButtonElement>(()=>actions.view(entry,true))
+  return <Glass as="article" className="journal-card">
+    <time className="journal-date" dateTime={day}><strong>{day.slice(8)}</strong><small>{weekday}</small></time>
+    <div className="journal-excerpt">
+      <h3><button className="record-open" {...hold} onClick={()=>actions.view(entry)}>{entry.title}</button></h3>
+      {entry.detail?<p className="entry-text">{entry.detail}</p>:entry.category&&<p className="metadata">{entry.category}</p>}
+      <small className="journal-record-time">{time}</small>
+    </div>
+  </Glass>
+}
+
 export function Collections({ kind, records, actions, selected, toggle }: {
   kind: Entry['kind']; records: Entry[]; actions: Actions; selected?: ReadonlySet<string>; toggle: (id: string) => void
 }) {
@@ -51,17 +66,8 @@ export function Collections({ kind, records, actions, selected, toggle }: {
     }
     return <div className="journal-timeline">
       {[...groups].map(([month, entries]) => <section key={month} className="journal-day">
-        <h2><time dateTime={month}>{new Date(month + '-01T12:00:00').toLocaleDateString('zh-CN', { year:'numeric', month:'long' })}</time></h2>
-        {entries.map(entry => {
-          const day = journalDay(entry)
-          return <Glass as="article" className="journal-card" key={entry.id}>
-            <time className="journal-date" dateTime={day}><strong>{day.slice(8)}</strong><small>{Number(day.slice(5,7))}月</small></time>
-            <div className="journal-excerpt">
-              <h3><button className="record-open" onClick={() => actions.view(entry)}>{entry.title}</button></h3>
-              {entry.detail ? <p className="entry-text">{entry.detail}</p> : entry.category && <p className="metadata">{entry.category}</p>}
-            </div>
-          </Glass>
-        })}
+        <h2><time dateTime={month}>{new Date(month + '-01T12:00:00').toLocaleDateString('zh-CN', { year:'numeric', month:'long' })}</time><small>{entries.length} 篇</small></h2>
+        {entries.map(entry=><JournalCard key={entry.id} entry={entry} actions={actions}/>)}
       </section>)}
     </div>
   }

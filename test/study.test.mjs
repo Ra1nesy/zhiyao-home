@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { teachingWeek, weekStart, courseWeeks, conflicts, classClock, weekSpec, daysBetween, statistics } from '../src/study/calendar.ts'
 import { emptyStudy } from '../src/study/model.ts'
 import { timetableBlocks } from '../src/study/timetable-layout.ts'
+import { autoCourseColor, courseColorPalette, displayedCourseColors } from "../src/study/course-color.ts"
 import { exportStudy, importStudy } from '../src/study/import.ts'
 
 const local = (date,time='00:00:00')=>new Date(date+'T'+time)
@@ -57,4 +58,18 @@ test('课表连跨节次只生成一个色块，重叠课程各占一列，跳�
   assert.deepEqual(blocks.map(({course,first,last,lane,lanes})=>[course.id,first,last,lane,lanes]),[
     ['span',0,2,0,2],['parallel',1,1,1,2],['later',3,3,0,1],
   ])
+})
+
+test('课程自动分色沿用同名课程颜色并保留手动颜色，旧默认色按名称区分',()=>{
+  const first=course({name:'内科学',color:autoCourseColor('内科学',[])})
+  assert.equal(autoCourseColor(' 内科学 ',[first]),first.color)
+  assert.notEqual(autoCourseColor('诊断学',[first]),first.color)
+  const occupied=courseColorPalette.map((color,i)=>course({id:String(i),name:String(i),color}))
+  assert.ok(!courseColorPalette.includes(autoCourseColor('病理学',occupied)))
+  const old=[course({id:'a',name:'旧课 A'}),course({id:'b',name:'旧课 B'}),course({id:'c',name:'旧课 A'}),first]
+  const presentation=displayedCourseColors(old)
+  assert.equal(presentation.get('a'),presentation.get('c'))
+  assert.notEqual(presentation.get('a'),presentation.get('b'))
+  assert.equal(presentation.get(first.id),undefined)
+  assert.equal(old[0].color,'#a6c4f0')
 })

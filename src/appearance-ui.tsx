@@ -3,6 +3,22 @@ import type { ComponentPropsWithRef, CSSProperties, PointerEvent, ReactNode } fr
 import { Check, ChevronDown, ChevronLeft, Plus, RotateCcw, X } from 'lucide-react'
 import { liftDialog, motionEnabled, settleDialog } from './motion'
 
+const dialogs: HTMLDialogElement[] = []
+
+export function topDialog() { return dialogs.at(-1) }
+
+function showDialog(dialog: HTMLDialogElement) {
+  dialog.dataset.backdrop = dialogs.length ? 'nested' : 'base'
+  dialog.showModal()
+  dialogs.push(dialog)
+  return () => {
+    const index = dialogs.indexOf(dialog)
+    if (index >= 0) dialogs.splice(index, 1)
+    if (dialogs[0]) dialogs[0].dataset.backdrop = 'base'
+    if (dialog.open) dialog.close()
+  }
+}
+
 type SurfaceTag = 'a' | 'article' | 'button' | 'div' | 'dialog' | 'nav' | 'section'
 export function Glass<T extends SurfaceTag>({ as, className = '', layer = as === 'dialog' ? 'sheet' : as === 'nav' ? 'float' : 'content', ...props }: { as: T; layer?: 'content' | 'group' | 'float' | 'sheet' } & ComponentPropsWithRef<T>) {
   return createElement(as, { ...props, 'data-glass-layer': layer, className: ('glass ' + className).trim() })
@@ -45,9 +61,9 @@ export function ChoiceMenu<T extends string>({ label, value, options, onChange }
   const id = useId()
   useEffect(() => {
     if (!open || !ref.current) return
-    ref.current.showModal()
+    const close = showDialog(ref.current)
     const animation = liftDialog(ref.current)
-    return () => animation?.cancel()
+    return () => { animation?.cancel(); close() }
   }, [open])
   return <>
     <button className="button secondary choice-trigger" type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
@@ -94,9 +110,9 @@ export function Modal({ children, title, onClose, wide = false, className = '' }
   useEffect(() => {
     const dialog = ref.current
     if (!dialog) return
-    dialog.showModal()
+    const close = showDialog(dialog)
     const animation = wide ? undefined : liftDialog(dialog)
-    return () => animation?.cancel()
+    return () => { animation?.cancel(); close() }
   }, [])
 
   function beginDrag(event: PointerEvent<HTMLDivElement>) {

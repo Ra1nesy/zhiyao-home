@@ -50,10 +50,13 @@ export function useWallpaperInk(wallpaper: Wallpaper, url: string, ratio: number
         painter.drawImage(image, (width - cropWidth) * x / 100, (height - cropHeight) * y / 100, cropWidth, cropHeight, 0, 0, 16, 16)
         const { data } = painter.getImageData(0, 0, 16, 16)
         let light = 0
+        let weight = 0
         for (let i = 0; i < data.length; i += 4) {
-          light += (data[i] * .2126 + data[i + 1] * .7152 + data[i + 2] * .0722) * brightness / 100
+          const influence = i < 16 * 6 * 4 ? 2 : 1
+          light += Math.min(255, (data[i] * .2126 + data[i + 1] * .7152 + data[i + 2] * .0722) * brightness / 100) * influence
+          weight += influence
         }
-        setDetected(light / 256 > 145 ? 'dark' : 'light')
+        setDetected(light / weight > 145 ? 'dark' : 'light')
       }
       image.src = url
     }, 100)
