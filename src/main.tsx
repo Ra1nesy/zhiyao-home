@@ -21,6 +21,7 @@ import './style.css'
 import './study/study.css'
 import { StudyCenter, studyRoutes } from './study/center'
 import type { StudyRoute } from './study/center'
+import { HomeWidgets } from './home-widgets'
 import { emptyStudy } from './study/model'
 import type { Study } from './study/model'
 
@@ -35,7 +36,6 @@ type Page = 'home' | 'me' | Kind | SettingPage | StudyRoute
 const studyPages = ['study', ...Object.keys(studyRoutes)]
 const isStudyPage = (page: Page): page is StudyRoute => studyPages.includes(page)
 const keys = Object.keys(sections) as Kind[]
-const roomOrder: Kind[] = ['photo', 'memory', 'role', 'face', 'wardrobe']
 const themes = [
   { value: 'system', label: '跟随系统' },
   { value: 'white', label: '纯白极简' },
@@ -261,6 +261,7 @@ function App() {
   const [layout, setLayout] = useLocalPreference('zhiyao-home-layout', () => savedChoice('zhiyao-home-layout', layouts, 'standard'))
   const [placement, setPlacement] = useLocalPreference('zhiyao-home-placement', () => savedChoice('zhiyao-home-placement', placements, 'top'))
   const [greeting, setGreeting] = useLocalPreference('zhiyao-greeting', () => preference('zhiyao-greeting', 'show'))
+  const [showAppreciation, setShowAppreciation] = useLocalPreference('zhiyao-appreciation-button', () => preference('zhiyao-appreciation-button','show'))
   const [appreciating, setAppreciating] = useState(false)
   const appreciationButton = useRef<HTMLButtonElement>(null)
   const restoreButton = useRef<HTMLButtonElement>(null)
@@ -428,7 +429,6 @@ function App() {
   const active = editingWallpaper ? 'home' : isRootPage(page) ? page : 'me'
   const hour = now.getHours()
   const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
-  const LightIcon = period === '夜深了' ? Moon : Sun
   const filtered = Boolean(search.trim() || category || favorite)
   const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
   const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
@@ -469,8 +469,7 @@ function App() {
     {previewHome && <header className="mast" inert={appreciating || editingWallpaper}>
       <a className="brand" href="#home"><Flower2/> 知遥的小屋</a>
       <div className="mast-actions">
-        {previewHome && <button ref={appreciationButton} className="icon-button" aria-label="纯净欣赏" onClick={() => setAppreciating(true)}><Eye size={20}/></button>}
-        <a href="#me" aria-label="个人设置"><Settings size={20}/></a>
+        {showAppreciation === 'show' && <button ref={appreciationButton} className="icon-button" aria-label="纯净欣赏" onClick={() => setAppreciating(true)}><Eye size={20}/></button>}
       </div>
     </header>}
     <Glass as="nav" className="dock" inert={appreciating || editingWallpaper || !isRootPage(page)} data-active={active} aria-label="小屋导航">
@@ -481,25 +480,8 @@ function App() {
       <main className="main" id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh(true).catch(error => setStorageError(message(error)))}>重试</button></div>}
         {previewHome && <div className="home-content" data-layout={layout} data-placement={placement}>
-          {(greeting === 'show' || dragon) && <div className="welcome">
-            {greeting === 'show' && <div><p className="dayline"><LightIcon size={15}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · {new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>}
-            {dragon && <Dragon/>}
-          </div>}
-          <div className="home-features">
-            <div className="home-action"><button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind:'memory' })}><PenLine/> 写一笔</button></div>
-            <div className="rooms" aria-label="探索小屋">
-              {roomOrder.map(key => {
-                const { title, icon: Icon } = sections[key]
-                const count = entries.filter(entry => entry.kind === key).length
-                const unit = isGallery(key) ? '张照片' : key === 'role' ? '份档案' : '条记录'
-                return <Glass as="a" className={`room room-${key}`} key={key} data-room={key} href={'#' + key}>
-                  <span className="feature-icon"><Icon size={22}/></span>
-                  <span>{title}{ready && <small>{count} {unit}</small>}</span>
-                </Glass>
-              })}
-              <Glass as="a" className="room" data-room="backup" href="#backup"><span className="feature-icon"><Download size={22}/></span><span>数据备份<small>导入与导出</small></span></Glass>
-            </div>
-          </div>
+          <HomeWidgets study={study} entries={entries} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Dragon/> : undefined}
+            showGreeting={greeting === 'show'} readOnly={editingWallpaper} onJournal={() => setEditor({kind:'memory'})} onPhoto={setPreview}/>
         </div>}
         {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy}/> : <p role="status">正在读取学习数据…</p>)}
         {page === 'me' && <><PageHeading title="设置"/><SettingsIndex summaries={summaries}/></>}
@@ -508,6 +490,7 @@ function App() {
           <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
           <Segments label="功能区位置" value={placement} options={placements} onChange={setPlacement}/>
           <SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/>
+          <SwitchRow label="显示壁纸欣赏入口" checked={showAppreciation === 'show'} onChange={checked => setShowAppreciation(checked ? 'show' : 'hide')}/>
         </div>}
         {page === 'profile' && <label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label>}
         {page === 'appearance' && <fieldset className="theme-picker">
