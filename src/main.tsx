@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, Camera, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
-import { exportBackup, getWallpaper, list, readFullBackup, remove, restoreBackup, save, saveWallpaper, supportsImage } from './data'
+import { BookHeart, Camera, CheckSquare, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { exportBackup, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, liftDialog, motionEnabled, settleDialog } from './motion'
 import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
@@ -13,6 +13,10 @@ import { defaultWallpaper } from './wallpaper-model'
 import type { Wallpaper } from './wallpaper-model'
 import { ChoiceMenu, Glass, PageHeading, Segments, SwitchRow } from './appearance-ui'
 import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
+import { Collections } from './collections'
+import { closePicture, PhotoStage } from './photo-stage'
+import { dayKey, journalDay } from './journal'
+import './tokens.css'
 import './style.css'
 
 const sections = {
@@ -50,7 +54,7 @@ function useLocalPreference<T extends string>(key: string, initial: () => T) {
 
 const defaultNickname = '阿轩'
 const isGallery = (kind: Page) => kind === 'photo' || kind === 'face'
-const date = (value: number) => new Date(value).toLocaleDateString('zh-CN')
+const isRootPage = (page: Page) => page === 'home' || page === 'photo' || page === 'memory' || page === 'me'
 const initialPage = (): Page => {
   const hash = location.hash.slice(1)
   return [...keys, ...settingPages, 'me'].includes(hash) ? hash as Page : 'home'
@@ -68,7 +72,7 @@ function Modal({ children, title, onClose, wide = false }: { children: ReactNode
     const dialog = ref.current
     if (!dialog) return
     dialog.showModal()
-    const animation = liftDialog(dialog)
+    const animation = wide ? undefined : liftDialog(dialog)
     return () => animation?.cancel()
   }, [])
 
@@ -126,6 +130,13 @@ function PhotoPreview({ entry, onClose, onStep, total }: { entry: Entry; onClose
   const url = useImage(entry.image)
   const filename = entry.image instanceof File ? entry.image.name : entry.title
   const [original, setOriginal] = useState(false)
+  const image = useRef<HTMLImageElement>(null)
+  const initial = useRef(true)
+  function step(delta: number) {
+    if (total < 2) return
+    image.current?.getAnimations().forEach(animation => animation.cancel())
+    onStep(delta)
+  }
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -137,11 +148,11 @@ function PhotoPreview({ entry, onClose, onStep, total }: { entry: Entry; onClose
     catch { setSaveError('保存失败，请重试。') }
     finally { setSaving(false) }
   }
-  return <Modal title={entry.title} onClose={onClose} wide>
-    <div className={original ? "preview-image original-size" : "preview-image"}>{url && <img src={url} alt={entry.title}/>}</div>
+  return <Modal title={entry.title} onClose={() => closePicture(image.current, entry.id, onClose)} wide>
+    {url && <PhotoStage id={entry.id} url={url} title={entry.title} original={original} image={image} initial={initial} onStep={step}/>}
     {entry.detail && <p className="entry-text">{entry.detail}</p>}
     <Glass as="div" className="preview-tools">
-      {total > 1 && <><button className="icon-button" aria-label="上一张" onClick={() => onStep(-1)}><ChevronLeft/></button><button className="icon-button" aria-label="下一张" onClick={() => onStep(1)}><ChevronRight/></button></>}
+      {total > 1 && <><button className="icon-button" aria-label="上一张" onClick={() => step(-1)}><ChevronLeft/></button><button className="icon-button" aria-label="下一张" onClick={() => step(1)}><ChevronRight/></button></>}
       {url && (android
         ? <button className="button secondary" aria-pressed={original} onClick={() => setOriginal(value => !value)}>{original ? '适应屏幕' : '打开原图'}</button>
         : <a className="button secondary" href={url} target="_blank" rel="noreferrer">打开原图</a>)}
@@ -173,6 +184,7 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
     const record = {
       kind, detail: String(form.get('detail') ?? '').trim(), category: String(form.get('category') ?? '').trim(),
       favorite: entry?.favorite ?? false, updated: Date.now(),
+      ...(kind === 'memory' ? { day: String(form.get('day') || dayKey(new Date())) } : {}),
     }
     try {
       await onSave(files.length ? files.map((file, index) => ({
@@ -183,6 +195,7 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
   return <Modal title={entry ? '编辑 · ' + entry.title : sections[kind].action} onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
       <label>{kind === 'memory' ? '标题' : '名称'}{gallery && !entry && '（可选）'}<input name="title" defaultValue={entry?.title} required={!gallery || Boolean(entry)} maxLength={120} placeholder={gallery && !entry ? '留空时使用文件名' : '给它取个名字'}/></label>
+      {kind === 'memory' && <label className="journal-date-input">日记日期<input type="date" name="day" defaultValue={entry ? journalDay(entry) : dayKey(new Date())} required/></label>}
       {kind !== 'role' && <label>分类<input name="category" list="categories" defaultValue={entry?.category} maxLength={40} placeholder={kind === 'wardrobe' ? '例如：服装、搭配创意' : '输入一个分类（可选）'}/><datalist id="categories">{categories.map(category => <option key={category} value={category}/>)}</datalist></label>}
       <label>{kind === 'memory' ? '正文' : kind === 'role' ? '角色设定' : kind === 'wardrobe' ? '搭配与灵感' : '备注'}<textarea rows={kind === 'memory' || kind === 'role' ? 8 : 4} name="detail" defaultValue={entry?.detail} placeholder="写下想留下的细节…"/></label>
       {(gallery || kind === 'wardrobe') && <div className="editor-file">
@@ -195,25 +208,6 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
       <div className="dialog-actions"><button className="button secondary" type="button" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy}>{busy ? '保存中…' : '保存'}</button></div>
     </form>
   </Modal>
-}
-
-function RecordCard({ entry, onEdit, onRemove, onFavorite, onView }: { entry: Entry; onEdit: () => void; onRemove: () => void; onFavorite: () => void; onView: () => void }) {
-  const url = useImage(entry.image)
-  const Icon = sections[entry.kind].icon
-  return <article className={'record ' + sections[entry.kind].color}>
-    {url && <button className="record-image" onClick={onView} aria-label={'查看原图 · ' + entry.title}><img src={url} alt={entry.title} loading="lazy"/></button>}
-    <div className="record-content">
-      {!url && <span className="feature-icon"><Icon size={23}/></span>}
-      <h3>{entry.title}</h3>
-      {(entry.category || (entry.updated && entry.kind === 'memory')) ? <p className="metadata">{[entry.category, entry.kind === 'memory' ? date(entry.updated) : ''].filter(Boolean).join(' · ')}</p> : null}
-      {entry.detail && <p className="entry-text">{entry.detail}</p>}
-      <footer className="record-tools">
-        {isGallery(entry.kind) && <button className={'icon-button ' + (entry.favorite ? 'liked' : '')} aria-label={entry.favorite ? '取消收藏' : '收藏'} aria-pressed={entry.favorite} onClick={onFavorite}><Heart size={18} fill={entry.favorite ? 'currentColor' : 'none'}/></button>}
-        <button className="icon-button" aria-label={'编辑 ' + entry.title} onClick={onEdit}><PenLine size={17}/></button>
-        {entry.kind !== 'role' && <button className="icon-button" aria-label={'删除 ' + entry.title} onClick={onRemove}><Trash2 size={17}/></button>}
-      </footer>
-    </div>
-  </article>
 }
 
 function App() {
@@ -234,7 +228,13 @@ function App() {
   const [favorite, setFavorite] = useState(false)
   const [editor, setEditor] = useState<{ kind: Kind; entry?: Entry }>()
   const [preview, setPreview] = useState<Entry>()
-  const [deleting, setDeleting] = useState<Entry>()
+  const [deleting, setDeleting] = useState<Entry[]>()
+  const [selection, setSelection] = useState<Set<string>>()
+  const [compactHeading, setCompactHeading] = useState(false)
+  const [lite, setLite] = useLocalPreference('zhiyao-lite-glass', () => {
+    const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+    return preference('zhiyao-lite-glass', memory !== undefined && memory <= 2 ? 'on' : 'off')
+  })
   const [pendingBackup, setPendingBackup] = useState<ReturnType<typeof readFullBackup>>()
   const [working, setWorking] = useState(false)
   const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
@@ -254,7 +254,16 @@ function App() {
   const wallpaperUrl = useImage(renderedWallpaper.image)
   const viewportRatio = useViewportRatio()
   const ink = useWallpaperInk(renderedWallpaper, wallpaperUrl, viewportRatio)
-  const showWallpaper = Boolean(wallpaperUrl && (page === 'home' || editingWallpaper || renderedWallpaper.scope === 'global'))
+  const contentSurface = page === 'home' || editingWallpaper ? undefined : renderedWallpaper.contentSurface
+  const independentTone = contentSurface === 'solid' && renderedWallpaper.contentTone !== 'theme' ? renderedWallpaper.contentTone : undefined
+  const showWallpaper = Boolean(wallpaperUrl && contentSurface !== 'solid' && (page === 'home' || editingWallpaper ||
+    renderedWallpaper.scope === 'global' || contentSurface === 'glass'))
+  useEffect(() => {
+    const update = () => setCompactHeading(window.scrollY > 52)
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    return () => window.removeEventListener('scroll', update)
+  }, [])
   function endAppreciation() {
     setAppreciating(false)
     requestAnimationFrame(() => appreciationButton.current?.focus())
@@ -272,14 +281,14 @@ function App() {
     return () => clearInterval(timer)
   }, [])
   const importInput = useRef<HTMLInputElement>(null)
-  async function refresh() {
-    const [records, appearance] = await Promise.all([list(), getWallpaper()])
+  async function refresh(includeAppearance = false) {
+    const [records, appearance] = await Promise.all([list(), includeAppearance ? getWallpaper() : undefined])
     setEntries(records)
-    setWallpaper(appearance ?? defaultWallpaper)
+    if (includeAppearance) setWallpaper(appearance ?? defaultWallpaper)
     setReady(true)
     setStorageError('')
   }
-  useEffect(() => { refresh().catch(error => setStorageError(message(error))) }, [])
+  useEffect(() => { refresh(true).catch(error => setStorageError(message(error))) }, [])
   useEffect(() => {
     const change = () => {
       const before = currentPage.current
@@ -301,6 +310,8 @@ function App() {
         setEditor(undefined)
         setPreview(undefined)
         setDeleting(undefined)
+        setSelection(undefined)
+        setCompactHeading(false)
         setPendingBackup(undefined)
         setAppreciating(false)
         if (after !== 'wallpaper') setDraft(undefined)
@@ -364,13 +375,13 @@ function App() {
     const apply = () => {
       const effective = theme === 'system' ? (media.matches ? 'black' : 'white') : theme
       document.documentElement.dataset.theme = effective
-      setDarkSystemBars(showWallpaper ? ink === 'light' : ['dark', 'black'].includes(effective))
+      setDarkSystemBars(independentTone ? independentTone === 'dark' : showWallpaper ? ink === 'light' : ['dark', 'black'].includes(effective))
     }
     apply()
     media.addEventListener('change', apply)
     try { localStorage.setItem('zhiyao-theme', theme) } catch { /* Session-only preference. */ }
     return () => media.removeEventListener('change', apply)
-  }, [theme, showWallpaper, ink])
+  }, [theme, showWallpaper, ink, independentTone])
   useEffect(() => {
     try { localStorage.setItem('zhiyao-dragon', dragon ? 'show' : 'hide') } catch { /* Session-only preference. */ }
   }, [dragon])
@@ -399,7 +410,7 @@ function App() {
     finally { setWorking(false) }
   }
   const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'photo', title: '相册', icon: Camera }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
-  const active = editingWallpaper ? 'home' : ['home', 'photo', 'memory'].includes(page) ? page : 'me'
+  const active = editingWallpaper ? 'home' : isRootPage(page) ? page : 'me'
   const hour = now.getHours()
   const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
   const LightIcon = period === '夜深了' ? Moon : Sun
@@ -408,6 +419,23 @@ function App() {
   const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
 
   const previewHome = page === 'home' || editingWallpaper
+  const selectedRecords = selection ? pageEntries.filter(entry => selection.has(entry.id)) : []
+  const actions = {
+    edit: (entry: Entry) => setEditor({ kind: entry.kind, entry }),
+    view: setPreview,
+    remove: (entry: Entry) => setDeleting([entry]),
+    favorite: (entry: Entry) => perform(async () => {
+      await save([{ ...entry, favorite: !entry.favorite }])
+      await refresh()
+    }, entry.favorite ? '已取消收藏' : '已收藏'),
+  }
+  const toggleSelection = (id: string) => setSelection(previous => {
+    if (!previous) return previous
+    const next = new Set(previous)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
   const summaries = {
     profile: nickname.trim() || defaultNickname,
     appearance: themes.find(option => option.value === theme)?.label,
@@ -419,28 +447,31 @@ function App() {
 
   return <div className="shell" data-platform={android ? 'android' : undefined} data-period={period}
     data-wallpaper-ink={showWallpaper ? ink : undefined} data-material={renderedWallpaper.material ?? 'clear'}
-    data-appreciating={appreciating} data-editing-wallpaper={editingWallpaper} style={glassStyle(renderedWallpaper)}>
-    {wallpaperUrl && <WallpaperImage value={renderedWallpaper} url={wallpaperUrl} ink={ink} visible={showWallpaper} imageRef={wallpaperImage}/>}
-    <header className="mast" inert={appreciating || editingWallpaper}>
+    data-appreciating={appreciating} data-editing-wallpaper={editingWallpaper} data-route={page}
+    data-deep={!isRootPage(page) && !editingWallpaper} data-compact-heading={compactHeading}
+    data-lite={lite === 'on'} data-content-surface={contentSurface} data-content-tone={independentTone} style={glassStyle(renderedWallpaper)}>
+    {wallpaperUrl && <WallpaperImage value={renderedWallpaper} url={wallpaperUrl} ink={ink} visible={showWallpaper} imageRef={wallpaperImage} softened={contentSurface === 'glass' && lite !== 'on'}/>}
+    {previewHome && <header className="mast" inert={appreciating || editingWallpaper}>
       <a className="brand" href="#home"><Flower2/> 知遥的小屋</a>
       <div className="mast-actions">
         {previewHome && <button ref={appreciationButton} className="icon-button" aria-label="纯净欣赏" onClick={() => setAppreciating(true)}><Eye size={20}/></button>}
         <a href="#me" aria-label="个人设置"><Settings size={20}/></a>
       </div>
-    </header>
-    <Glass as="nav" className="dock" inert={appreciating || editingWallpaper} data-active={active} aria-label="小屋导航">
+    </header>}
+    <Glass as="nav" className="dock" inert={appreciating || editingWallpaper || !isRootPage(page)} data-active={active} aria-label="小屋导航">
       <span ref={lens} className="dock-lens" aria-hidden="true"/>
       {nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={20} strokeWidth={active === key ? 2.1 : 1.65}/>{title}</a>)}
     </Glass>
     <div className="workspace" inert={appreciating || editingWallpaper}>
       <main className="main" id="main" ref={main}>
-        {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
+        {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh(true).catch(error => setStorageError(message(error)))}>重试</button></div>}
         {previewHome && <div className="home-content" data-layout={layout} data-placement={placement}>
           {(greeting === 'show' || dragon) && <div className="welcome">
-            {greeting === 'show' && <div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>}
+            {greeting === 'show' && <div><p className="dayline"><LightIcon size={15}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })} · {new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>}
             {dragon && <Dragon/>}
           </div>}
           <div className="home-features">
+            <div className="home-action"><button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind:'memory' })}><PenLine/> 写一笔</button></div>
             <div className="rooms" aria-label="探索小屋">
               {roomOrder.map(key => {
                 const { title, icon: Icon } = sections[key]
@@ -453,10 +484,9 @@ function App() {
               })}
               <Glass as="a" className="room" data-room="backup" href="#backup"><span className="feature-icon"><Download size={22}/></span><span>数据备份<small>导入与导出</small></span></Glass>
             </div>
-            <button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind: 'memory' })}><PenLine size={16}/> 写一笔</button>
           </div>
         </div>}
-        {page === 'me' && <><PageHeading title="设置" back="#home"/><SettingsIndex summaries={summaries}/></>}
+        {page === 'me' && <><PageHeading title="设置"/><SettingsIndex summaries={summaries}/></>}
         {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
         {page === 'home-layout' && <div className="settings-detail">
           <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
@@ -476,6 +506,7 @@ function App() {
         {page === 'wallpaper' && !ready && <PageHeading title="壁纸与玻璃材质" back="#me" description="正在读取外观设置…"/>}
         {page === 'interaction' && <>
           <SwitchRow label="高级动效" checked={advancedMotion} onChange={setAdvancedMotion}/>
+          <SwitchRow label="轻量渲染" checked={lite === 'on'} onChange={enabled => setLite(enabled ? 'on' : 'off')}/>
           {android && <SwitchRow label="原生触觉反馈" checked={haptics} onChange={setHaptics}/>}
         </>}
         {page === 'companion' && <SwitchRow label="显示小龙伙伴" checked={dragon} onChange={setDragon}/>}
@@ -485,20 +516,30 @@ function App() {
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.4</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
+        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.5</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
-          <PageHeading title={section.title} back="#home" room={page} description={section.description}
+          <PageHeading title={section.title} back={isRootPage(page) ? undefined : '#home'} room={page} description={section.description}
             action={section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}/>
           {page !== 'role' && pageEntries.length > 0 && <Glass as="div" className="toolbar">
             <label className="search"><Search size={18}/><input aria-label="搜索记录" value={search} onChange={event => setSearch(event.target.value)} placeholder={page === 'memory' ? '搜索标题、正文或分类' : '搜索名称、备注或分类'}/></label>
             {categories.length > 0 && <ChoiceMenu label="分类筛选" value={category} options={[{ value:'', label:'全部分类' }, ...categories.map(value => ({ value, label: value }))]} onChange={setCategory}/>}
+            {page === 'photo' && <button className="button secondary" aria-pressed={Boolean(selection)}
+              onClick={() => setSelection(selection ? undefined : new Set())}><CheckSquare size={17}/>{selection ? '完成管理' : '批量管理'}</button>}
             {isGallery(page) && <button className={'button secondary ' + (favorite ? 'selected' : '')} aria-pressed={favorite} onClick={() => setFavorite(value => !value)}><Heart size={17} fill={favorite ? 'currentColor' : 'none'}/> 仅看收藏</button>}
           </Glass>}
-          {!ready ? <p role="status">正在读取本地数据…</p> : visible.length ? <div className="record-grid">
-            {visible.map(entry => <RecordCard key={entry.id} entry={entry} onEdit={() => setEditor({ kind: entry.kind, entry })} onView={() => setPreview(entry)} onRemove={() => setDeleting(entry)}
-              onFavorite={() => perform(async () => { await save([{ ...entry, favorite: !entry.favorite }]); await refresh() }, entry.favorite ? '已取消收藏' : '已收藏')}/>)}
-          </div> : <div className="empty">
-            <span className={'empty-art ' + section.color} aria-hidden="true"><section.icon size={34} strokeWidth={1.45}/></span>
+          {page === 'photo' && selection && <div className="batch-toolbar">
+            <span aria-live="polite">已选 {selectedRecords.length} 张</span>
+            <button className="button secondary" disabled={!visible.length} onClick={() => setSelection(new Set(visible.map(entry => entry.id)))}>选中当前</button>
+            <button className="button secondary" disabled={!selectedRecords.length || working} onClick={() => perform(async () => {
+              await save(selectedRecords.map(entry => ({ ...entry, favorite: true })))
+              await refresh()
+              setSelection(undefined)
+            }, '已收藏所选照片')}>收藏所选</button>
+            <button className="button secondary" disabled={!selectedRecords.length || working} onClick={() => setDeleting(selectedRecords)}>删除所选</button>
+          </div>}
+          {!ready ? <p role="status">正在读取本地数据…</p> : visible.length ? <Collections kind={page as Kind} records={visible}
+            actions={actions} selected={page === 'photo' ? selection : undefined} toggle={toggleSelection}/> : <div className="empty">
+            <span className={'empty-art ' + section.color} aria-hidden="true"><section.icon size={24} strokeWidth={1.45}/></span>
             <h2>{emptyTitle}</h2>
             <p>{filtered ? '试试其他关键词或清除筛选。' : page === 'photo' ? '把喜欢的照片收进这里。' : page === 'memory' ? '今天的一件小事，也值得记下来。' : '添加一份记录，慢慢填满这里。'}</p>
             {filtered ? <button className="button secondary" onClick={clearFilters}>清除筛选</button> : section.action && <button className="button primary" onClick={() => setEditor({ kind: page as Kind })}><Plus size={17}/>{section.action}</button>}
@@ -532,14 +573,14 @@ function App() {
     {appreciating && <button ref={restoreButton} className="appreciation-exit" aria-label="恢复界面" onClick={endAppreciation}/>}
     {notice && <div className="toast" role="status">{notice}</div>}
     {editor && <Editor kind={editor.kind} entry={editor.entry} categories={categories} onClose={() => setEditor(undefined)} onSave={async records => { await save(records); await refresh(); setEditor(undefined); setNotice('已保存') }}/>}
-    {preview && <PhotoPreview entry={preview} onClose={() => setPreview(undefined)} total={images.length} onStep={delta => setPreview(images[(images.findIndex(entry => entry.id === preview.id) + delta + images.length) % images.length])}/>}
+    {preview && <PhotoPreview entry={preview} onClose={() => setPreview(undefined)} total={images.length} onStep={delta => setPreview(current => images[(images.findIndex(entry => entry.id === current?.id) + delta + images.length) % images.length])}/>}
     {deleting && <Modal title="删除记录？" onClose={() => { if (!working) setDeleting(undefined) }}>
-      <p>「{deleting.title}」将从当前小屋删除。</p>
-      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setDeleting(undefined)}>取消</button><button className="button danger" disabled={working} onClick={() => perform(async () => { await remove(deleting.id); await refresh(); setDeleting(undefined) }, '已删除')}>删除</button></div>
+      <p>{deleting.length === 1 ? `「${deleting[0].title}」将从当前小屋删除。` : `将删除所选的 ${deleting.length} 张照片。`}</p>
+      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setDeleting(undefined)}>取消</button><button className="button danger" disabled={working} onClick={() => perform(async () => { await removeMany(deleting.map(entry => entry.id)); await refresh(); setDeleting(undefined); setSelection(undefined) }, '已删除')}>删除</button></div>
     </Modal>}
     {pendingBackup && <Modal title="导入备份？" onClose={() => { if (!working) setPendingBackup(undefined) }}>
       <p>备份包含 {pendingBackup.entries.length} 条记录。编号相同的记录将以备份内容为准。{pendingBackup.wallpaper && ' 此备份也会恢复壁纸和玻璃设置。'}</p>
-      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await restoreBackup(pendingBackup); await refresh(); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>
+      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await restoreBackup(pendingBackup); await refresh(true); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>
     </Modal>}
   </div>
 }

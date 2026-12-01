@@ -1,0 +1,33 @@
+:root {
+  --font-ui: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-reading: "Songti SC", "Noto Serif CJK SC", serif;
+  --type-caption: .75rem;
+  --type-label: .875rem;
+  --type-body: 1rem;
+  --type-title: clamp(1.65rem, 4.8vw, 2.35rem);
+  --weight-regular: 400;
+  --weight-medium: 520;
+  --weight-title: 620;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --radius-control: 12px;
+  --radius-surface: 18px;
+  --radius-sheet: 24px;
+  --radius-pill: 999px;
+  --icon-size: 19px;
+  --icon-stroke: 1.7;
+  --touch-size: 44px;
+  --shadow-float: 0 5px 24px #1012181e;
+  --optic-edge: inset 0 1px 0 #fff4, inset 0 -1px 0 #14141b12;
+  --optic-edge-dark: inset 0 1px 0 #fff2, inset 0 -1px 0 #0005;
+  --optic-rest: .7;
+  --optic-press: .98;
+  --ease-continue: cubic-bezier(.2,.75,.26,1);
+  --ease-spring: cubic-bezier(.22,1.22,.38,1);
+  --time-press: 90ms;
+  --time-return: 220ms;
+  --time-scene: 260ms;
+}

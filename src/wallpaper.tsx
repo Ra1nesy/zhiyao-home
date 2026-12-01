@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent, RefObject } from 'react'
 import { ChevronDown, ChevronUp, ImagePlus, RotateCcw } from 'lucide-react'
 import { supportsImage } from './data'
-import { defaultWallpaper, materials, wallpaperRanges } from './wallpaper-model'
+import { backgrounds, defaultWallpaper, materials, wallpaperRanges } from './wallpaper-model'
 import type { Adjustment, Wallpaper } from './wallpaper-model'
 import { ChoiceMenu, Glass, RangeControl, Segments } from './appearance-ui'
 
@@ -66,15 +66,15 @@ export function glassStyle(wallpaper: Wallpaper): CSSProperties {
   return { '--glass-level': wallpaper.glass + '%', '--glass-frost': wallpaper.frost + 'px' } as CSSProperties
 }
 
-export function WallpaperImage({ value, url, ink, visible, imageRef }: {
-  value: Wallpaper; url: string; ink: string; visible: boolean; imageRef: RefObject<HTMLImageElement | null>
+export function WallpaperImage({ value, url, ink, visible, imageRef, softened }: {
+  value: Wallpaper; url: string; ink: string; visible: boolean; softened?: boolean; imageRef: RefObject<HTMLImageElement | null>
 }) {
   const position = `${value.x}% ${value.y}%`
   return <div className="wallpaper-image" data-ink={ink} data-visible={visible} aria-hidden="true">
     <img ref={imageRef} src={url} alt="" draggable={false} style={{
       objectPosition: position, transformOrigin: position,
       transform: `scale(${value.zoom})`,
-      filter: `brightness(${value.brightness}%) blur(${value.blur}px)`,
+      filter: `brightness(${value.brightness}%) blur(${softened ? Math.max(value.blur, 12) : value.blur}px)`,
     }}/>
     <span style={{ opacity: value.shade / 100 }}/>
   </div>
@@ -91,7 +91,7 @@ const sliders: { key: Adjustment; label: string; unit: string; step?: number }[]
   { key: 'frost', label: '玻璃模糊', unit: ' px' },
 ]
 
-const scopes = [{ value: 'home', label: '仅首页' }, { value: 'global', label: '全局' }] as const
+const tones = [{ value:'theme', label:'随主题' }, { value:'light', label:'浅色' }, { value:'dark', label:'深色' }] as const
 const inks = [{ value: 'auto', label: '自动' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }] as const
 
 type Point = { x: number; y: number }
@@ -194,7 +194,12 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
             finally { URL.revokeObjectURL(source); setBusy(false) }
           }}/>
         </div>
-        <Segments label="应用范围" value={value.scope} options={scopes} onChange={scope => update({ ...latest.current, scope })}/>
+        <ChoiceMenu label="页面背景" value={value.contentSurface ?? value.scope} options={backgrounds} onChange={background => {
+          if (background === 'solid' || background === 'glass') update({ ...latest.current, scope: 'home', contentSurface: background })
+          else update({ ...latest.current, scope: background, contentSurface: undefined })
+        }}/>
+        {value.contentSurface === 'solid' && <Segments label="内容页颜色" value={value.contentTone ?? 'theme'} options={tones}
+          onChange={contentTone => update({ ...latest.current, contentTone })}/>}
         <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>
         <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/>
         {sliders.map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}

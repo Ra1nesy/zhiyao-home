@@ -64,3 +64,22 @@ test('壁纸与原图备份往返，导入旧备份保留壁纸', async () => {
   invalid.wallpaper.zoom = 10
   assert.throws(() => readFullBackup(JSON.stringify(invalid)), /超出范围/)
 })
+
+test('新增手账日期与内容页材质可备份，旧记录仍可读取', async () => {
+  const { removeMany, readFullBackup } = await import('../src/data.ts')
+  const { defaultWallpaper } = await import('../src/wallpaper-model.ts')
+  const { journalDay } = await import('../src/journal.ts')
+  const entry = { id:'calendar-note', kind:'memory', title:'某一天', detail:'', category:'', favorite:false, updated:Date.now(), day:'2024-02-29' }
+  const original = JSON.parse(await exportBackup([entry], { ...defaultWallpaper, contentSurface:'solid', contentTone:'dark' }))
+  const restored = readFullBackup(JSON.stringify(original))
+  assert.equal(journalDay(restored.entries[0]), '2024-02-29')
+  assert.equal(restored.wallpaper.contentSurface, 'solid')
+  assert.equal(restored.wallpaper.contentTone, 'dark')
+  original.records[0].day = '2025-02-29'
+  assert.throws(() => readFullBackup(JSON.stringify(original)), /手账日期/)
+  original.records[0].day = undefined
+  assert.ok(readFullBackup(JSON.stringify(original)).entries[0])
+  await save([entry, { ...entry, id:'calendar-note-2' }])
+  await removeMany(['calendar-note','calendar-note-2'])
+  assert.equal((await list()).filter(record => record.id.startsWith('calendar-note')).length, 0)
+})

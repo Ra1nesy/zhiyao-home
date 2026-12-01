@@ -1,3 +1,4 @@
+import { validDay } from './journal.ts'
 import { wallpaperOptions } from './wallpaper-model.ts'
 import type { Wallpaper } from './wallpaper-model.ts'
 
@@ -10,6 +11,7 @@ export type Entry = {
   category: string
   favorite: boolean
   updated: number
+  day?: string
   image?: Blob
 }
 type Serialized = Omit<Entry, 'image'> & { image?: string }
@@ -63,7 +65,15 @@ async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore
 }
 
 export const list = () => transact('readonly', store => store.getAll() as IDBRequest<Entry[]>)
-export const remove = (id: string) => transact('readwrite', store => store.delete(id))
+export async function removeMany(ids: string[]) {
+  const [first, ...rest] = ids
+  if (!first) return
+  await transact('readwrite', store => {
+    for (const id of rest) store.delete(id)
+    return store.delete(first)
+  })
+}
+export const remove = (id: string) => removeMany([id])
 export async function save(entries: Entry[]) {
   if (!entries.length) return
   const last = entries[entries.length - 1]
@@ -135,6 +145,8 @@ function readRecords(backup: { version: number; records: Serialized[] }): Entry[
     const { id, kind, title, detail, category, favorite, updated } = record
     const image = decodeImage(record.image)
     if ((kind === 'photo' || kind === 'face') && !image) throw new Error('图库记录缺少图片')
-    return { id, kind, title, detail, category, favorite, updated, image }
+    const day = record.day
+    if (day !== undefined && (kind !== 'memory' || !validDay(day))) throw new Error('备份包含无效的手账日期')
+    return { id, kind, title, detail, category, favorite, updated, image, ...(day !== undefined ? { day } : {}) }
   })
 }

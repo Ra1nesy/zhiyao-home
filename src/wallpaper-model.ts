@@ -14,7 +14,12 @@ export const materials = [
   { value: 'solid', label: '纯色' },
 ] as const
 export type Material = typeof materials[number]['value']
-export type Wallpaper = WallpaperOptions & { image?: Blob; material?: Material }
+export const backgrounds = [
+  { value:'home', label:'仅首页显示壁纸' }, { value:'global', label:'所有页面显示壁纸' },
+  { value:'solid', label:'内容页独立纯色' }, { value:'glass', label:'内容页独立玻璃' },
+] as const
+export type ContentTone = 'light' | 'dark' | 'theme'
+export type Wallpaper = WallpaperOptions & { image?: Blob; material?: Material; contentSurface?: 'solid' | 'glass'; contentTone?: ContentTone }
 
 export const defaultWallpaper: Wallpaper = {
   scope: 'home', ink: 'auto', zoom: 1, x: 50, y: 50,
@@ -37,5 +42,8 @@ export function wallpaperOptions(value: Record<string, unknown>): Omit<Wallpaper
   }
   const material = materials.find(option => option.value === value.material)?.value
   if (value.material !== undefined && !material) throw new Error('玻璃材质无效')
-  return material ? { ...options, material } : options
+  const { contentSurface, contentTone } = value
+  if (contentSurface !== undefined && contentSurface !== 'solid' && contentSurface !== 'glass') throw new Error('内容页背景无效')
+  if (contentTone !== undefined && contentTone !== 'light' && contentTone !== 'dark' && contentTone !== 'theme') throw new Error('内容页颜色无效')
+  return { ...options, ...(material ? { material } : {}), ...(contentSurface ? { contentSurface } : {}), ...(contentTone ? { contentTone } : {}) }
 }
