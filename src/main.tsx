@@ -1,3 +1,4 @@
+import { ImagePicker } from './image-picker'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { flushSync } from 'react-dom'
@@ -11,7 +12,7 @@ import type { SettingPage } from './settings'
 import { glassStyle, useImage, useViewportRatio, useWallpaperInk, WallpaperEditor, WallpaperImage } from './wallpaper'
 import { defaultWallpaper } from './wallpaper-model'
 import type { Wallpaper } from './wallpaper-model'
-import { ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, Segments, SwitchRow, topDialog } from './appearance-ui'
+import { ActionBar, DetailBody, EmptyState, FormGroup, InputField, SettingsGroup, ConfirmDialog, ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, Segments, SwitchRow, topDialog } from './appearance-ui'
 import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
 import { Collections } from './collections'
 import { closePicture, PhotoStage } from './photo-stage'
@@ -122,10 +123,7 @@ function PhotoPreview({ entry, onClose, onStep, onMore, total }: { entry: Entry;
 function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entry?: Entry; categories: string[]; onClose: () => void; onSave: (entries: Entry[]) => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const filePicker = useRef<HTMLInputElement>(null)
-  const [selectedFiles, setSelectedFiles] = useState('')
   const gallery = isGallery(kind)
-  const url = useImage(entry?.image)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -148,19 +146,20 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
     } catch (err) { setError(message(err)); setBusy(false) }
   }
   return <Modal title={entry ? '编辑 · ' + entry.title : sections[kind].action} onClose={() => { if (!busy) onClose() }}>
-    <form onSubmit={submit}>
-      <label>{kind === 'memory' ? '标题' : '名称'}{gallery && !entry && '（可选）'}<input name="title" defaultValue={entry?.title} required={!gallery || Boolean(entry)} maxLength={120} placeholder={gallery && !entry ? '留空时使用文件名' : '给它取个名字'}/></label>
-      {kind === 'memory' && <label className="journal-date-input">日记日期<input type="date" name="day" defaultValue={entry ? journalDay(entry) : dayKey(new Date())} required/></label>}
+    <form className="record-editor" onSubmit={submit}>
+      <FormGroup title={kind === 'memory' ? '记忆资料' : '基本资料'}>
+      <InputField label={kind === 'memory' ? '标题' : gallery && !entry ? '名称（可选）' : '名称'}
+        name="title" defaultValue={entry?.title} required={!gallery || Boolean(entry)} maxLength={120} placeholder={gallery && !entry ? '留空时使用文件名' : '给它取个名字'}/>
+      {kind === 'memory' && <InputField label="日记日期" className="journal-date-input" type="date" name="day"
+        defaultValue={entry ? journalDay(entry) : dayKey(new Date())} required/>}
       {kind !== 'role' && <label>分类<input name="category" list="categories" defaultValue={entry?.category} maxLength={40} placeholder={kind === 'wardrobe' ? '例如：服装、搭配创意' : '输入一个分类（可选）'}/><datalist id="categories">{categories.map(category => <option key={category} value={category}/>)}</datalist></label>}
-      <label>{kind === 'memory' ? '正文' : kind === 'role' ? '角色设定' : kind === 'wardrobe' ? '搭配与灵感' : '备注'}<textarea rows={kind === 'memory' || kind === 'role' ? 8 : 4} name="detail" defaultValue={entry?.detail} placeholder="写下想留下的细节…"/></label>
-      {(gallery || kind === 'wardrobe') && <div className="editor-file">
-        <button type="button" className="button secondary" onClick={() => filePicker.current?.click()}><Image size={17}/>{url ? '更换图片' : '选择图片'}</button>
-        <input ref={filePicker} hidden type="file" name="image" multiple={gallery && !entry} accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp"
-          onChange={event => setSelectedFiles(Array.from(event.currentTarget.files ?? []).map(file => file.name).join('、'))}/>
-        {selectedFiles && <small>{selectedFiles}</small>}{url && <img className="form-thumbnail" src={url} alt="当前图片"/>}
-      </div>}
+      </FormGroup>
+      <FormGroup title={kind === 'memory' ? '正文' : kind === 'role' ? '角色设定' : kind === 'wardrobe' ? '搭配与灵感' : '备注'}>
+        <textarea aria-label={kind==='memory'?'正文':kind==='role'?'角色设定':kind==='wardrobe'?'搭配与灵感':'备注'} rows={kind === 'memory' || kind === 'role' ? 8 : 4} name="detail" defaultValue={entry?.detail} placeholder="写下想留下的细节…"/>
+      </FormGroup>
+      {(gallery || kind === 'wardrobe') && <FormGroup title="图片"><ImagePicker current={entry?.image} multiple={gallery&&!entry}/></FormGroup>}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="dialog-actions"><button className="button secondary" type="button" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy}>{busy ? '保存中…' : '保存'}</button></div>
+      <ActionBar><button className="button secondary" type="button" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy}>{busy ? '保存中…' : '保存'}</button></ActionBar>
     </form>
   </Modal>
 }
@@ -173,6 +172,7 @@ function App() {
   const lens = useRef<HTMLSpanElement>(null)
   const pageMotion = useRef<Animation | undefined>(undefined)
   const views = useRef(new Map<Page, { scroll: number; search: string; category: string; favorite: boolean }>())
+  const [journalCreate, setJournalCreate] = useState<'study-memos' | 'study-todos'>()
   const [journalTab, setJournalTab] = useState<typeof journalPages[number]['value']>(() => isJournal(page) ? page : 'memory')
   const [advancedMotion, setAdvancedMotion] = useState(() => preference('zhiyao-motion', 'on') !== 'off')
   const [entries, setEntries] = useState<Entry[]>([])
@@ -313,6 +313,7 @@ function App() {
         setAlbumMenu(false)
         setNotice('')
         setEditor(undefined)
+        setJournalCreate(undefined)
         setPreview(undefined)
         setDeleting(undefined)
         setSelection(undefined)
@@ -475,8 +476,10 @@ function App() {
       <span ref={lens} className="dock-lens" aria-hidden="true"/>
       {nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + (key === 'memory' ? journalTab : key)} aria-current={active === key ? 'location' : undefined}><Icon size={24} strokeWidth={active === key ? 2.1 : 1.65}/>{title}</a>)}
     </Glass>
+    {isJournal(page) && ready && <JournalAdd label={page === 'memory' ? '写一篇手账' : page === 'study-memos' ? '添加备忘' : '添加待办'}
+      onClick={() => { if (page === 'memory') setEditor({kind:'memory'}); else setJournalCreate(page) }}/>}
     <div className="workspace" inert={appreciating || editingWallpaper}>
-      <main className="main" id="main" ref={main} onTouchStart={event => {
+      <main className={isRootPage(page) || editingWallpaper ? 'main' : 'main secondary-page'} id="main" ref={main} onTouchStart={event => {
         const touch = event.touches[0]
         journalTouch.current = isJournal(page) && event.touches.length === 1 &&
           touch.clientX > 22 && touch.clientX < innerWidth - 22 &&
@@ -511,19 +514,18 @@ function App() {
           {(journalSearch || search || category) && page === 'memory' && categories.length > 0 && <div className="journal-filters">
             <ChoiceMenu label="分类筛选" value={category} options={[{value:'',label:'全部分类'},...categories.map(value=>({value,label:value}))]} onChange={setCategory}/>
           </div>}
-          {page === 'memory' && ready && <JournalAdd label="写一篇手账" onClick={() => setEditor({ kind: 'memory' })}/>}
         </>}
-        {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy} journalQuery={isJournal(page) ? search : undefined}/> : <p role="status">正在读取学习数据…</p>)}
+        {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy} journalQuery={isJournal(page) ? search : undefined} creating={journalCreate === page} onCancelCreate={() => setJournalCreate(undefined)}/> : <p role="status">正在读取学习数据…</p>)}
         {page === 'family' && <FamilyHouse entries={entries}/>}
         {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries} study={study}/></>}
         {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
-        {page === 'home-layout' && <div className="settings-detail">
+        {page === 'home-layout' && <div className="settings-detail settings-form">
           <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
           <Segments label="功能区位置" value={placement} options={placements} onChange={setPlacement}/>
-          <SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/>
-          <SwitchRow label="显示壁纸欣赏入口" checked={showAppreciation === 'show'} onChange={checked => setShowAppreciation(checked ? 'show' : 'hide')}/>
+          <SettingsGroup title="显示内容"><SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/>
+          <SwitchRow label="显示壁纸欣赏入口" checked={showAppreciation === 'show'} onChange={checked => setShowAppreciation(checked ? 'show' : 'hide')}/></SettingsGroup>
         </div>}
-        {page === 'profile' && <label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label>}
+        {page === 'profile' && <SettingsGroup title="个人资料"><label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label></SettingsGroup>}
         {page === 'appearance' && <fieldset className="theme-picker">
           <legend>主题预览</legend>
           <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
@@ -534,22 +536,22 @@ function App() {
           {wallpaper.image && <p className="settings-copy">应用壁纸的页面优先使用壁纸的文字与图标颜色设置。</p>}
         </fieldset>}
         {page === 'wallpaper' && !ready && <PageHeading title="壁纸与玻璃材质" back="#me" description="正在读取外观设置…"/>}
-        {page === 'interaction' && <>
+        {page === 'interaction' && <SettingsGroup title="界面反馈">
           <SwitchRow label="高级动效" checked={advancedMotion} onChange={setAdvancedMotion}/>
           <SwitchRow label="轻量渲染" checked={lite === 'on'} onChange={enabled => setLite(enabled ? 'on' : 'off')}/>
           {android && <SwitchRow label="原生触觉反馈" checked={haptics} onChange={setHaptics}/>}
-        </>}
-        {page === 'companion' && <>
+        </SettingsGroup>}
+        {page === 'companion' && <SettingsGroup title="小龙伙伴">
           <SwitchRow label="显示小龙伙伴" checked={dragon} onChange={setDragon}/>
           <SwitchRow label="小龙动画" checked={mascotMotion === 'on'} onChange={enabled=>setMascotMotion(enabled?'on':'off')}/>
-        </>}
+        </SettingsGroup>}
         {page === 'storage' && <StorageEstimate/>}
         {page === 'privacy' && <div className="settings-detail">
           <p>照片、壁纸原图和记录存放在当前站点的 IndexedDB。昵称、主题及动效偏好保存在同一浏览器的本地存储。</p>
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'version' && <p>知遥的小屋 · V1.6.3</p>}
+        {page === 'version' && <p>知遥的小屋 · V1.6.4</p>}
         {page === 'about' && <div className="settings-detail"><p>知遥的小屋</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <>{page !== 'memory' && <PageHeading title={section.title} back="#family" room={page}
@@ -572,12 +574,10 @@ function App() {
             <button className="button secondary" disabled={!selectedRecords.length || working} onClick={() => setDeleting(selectedRecords)}>删除所选</button>
           </div>}
           {!ready ? <p role="status">正在读取本地数据…</p> : visible.length ? <Collections kind={page as Kind} records={visible}
-            actions={actions} selected={page === 'photo' ? selection : undefined} toggle={toggleSelection}/> : <div className="empty">
-            <span className={'empty-art ' + section.color} aria-hidden="true"><section.icon size={24} strokeWidth={1.45}/></span>
-            <h2>{emptyTitle}</h2>
+            actions={actions} selected={page === 'photo' ? selection : undefined} toggle={toggleSelection}/> : <EmptyState title={emptyTitle} icon={<section.icon size={26} strokeWidth={1.5}/>}>
             <p>{filtered ? '试试其他关键词或清除筛选。' : page === 'photo' ? '把喜欢的照片收进这里。' : page === 'memory' ? '今天的一件小事，也值得记下来。' : '添加一份记录，慢慢填满这里。'}</p>
             {filtered ? <button className="button secondary" onClick={clearFilters}>清除筛选</button> : page !== 'memory' && section.action && <button className="button primary" onClick={() => setEditor({ kind: page as Kind })}><Plus size={17}/>{section.action}</button>}
-          </div>}
+          </EmptyState>}
         </>}
         {page === 'backup' && <>
           <PageHeading title="备份与恢复" back="#me" room="backup" description="备份照片、档案及壁纸"/>
@@ -616,15 +616,14 @@ function App() {
       <button className="button secondary" onClick={() => { setAlbumMenu(false); setSelection(new Set()) }}>批量管理</button>
     </Modal>}
     {record && <Modal title={recordQuick ? record.title + ' · 快捷操作' : record.title} onClose={() => setRecord(undefined)}>
-      {!recordQuick && record.category && <p className="metadata">{record.category}</p>}
-      {!recordQuick && record.detail && <p className="entry-text">{record.detail}</p>}
-      <div className="dialog-actions">{recordQuick && <button className="button secondary" onClick={() => setRecordQuick(false)}>查看</button>}<button className="button secondary" onClick={() => { actions.edit(record); setRecord(undefined) }}>编辑</button>
-        {record.kind !== 'role' && <button className="button secondary" onClick={() => { actions.remove(record); setRecord(undefined) }}>删除</button>}</div>
+      {!recordQuick && <DetailBody meta={record.category}><p className="entry-text">{record.detail||'暂无正文。'}</p></DetailBody>}
+      <ActionBar>{recordQuick && <button className="button secondary" onClick={() => setRecordQuick(false)}>查看</button>}<button className="button secondary" onClick={() => { actions.edit(record); setRecord(undefined) }}>编辑</button>
+        {record.kind !== 'role' && <button className="button secondary" onClick={() => { actions.remove(record); setRecord(undefined) }}>删除</button>}</ActionBar>
     </Modal>}
-    {deleting && <Modal title="删除记录？" onClose={() => { if (!working) setDeleting(undefined) }}>
+    {deleting && <ConfirmDialog title="删除记录？" label="删除" busy={working} onClose={() => setDeleting(undefined)}
+      onConfirm={() => perform(async () => { await removeMany(deleting.map(entry => entry.id)); await refresh(); setDeleting(undefined); setSelection(undefined) }, '已删除')}>
       <p>{deleting.length === 1 ? `「${deleting[0].title}」将从当前小屋删除。` : `将删除所选的 ${deleting.length} 张照片。`}</p>
-      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setDeleting(undefined)}>取消</button><button className="button danger" disabled={working} onClick={() => perform(async () => { await removeMany(deleting.map(entry => entry.id)); await refresh(); setDeleting(undefined); setSelection(undefined) }, '已删除')}>删除</button></div>
-    </Modal>}
+    </ConfirmDialog>}
     {pendingBackup && <Modal title="导入备份？" onClose={() => { if (!working) setPendingBackup(undefined) }}>
       <p>备份包含 {pendingBackup.entries.length} 条记录。编号相同的记录将以备份内容为准。{pendingBackup.wallpaper && ' 此备份也会恢复壁纸和玻璃设置。'}{pendingBackup.study && ' 此备份会替换当前学习数据。'}</p>
       <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await restoreBackup(pendingBackup); await refresh(true); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>

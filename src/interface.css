@@ -417,3 +417,97 @@
 .settings-index .settings-group a > svg:last-child { grid-column:3; }
 .settings-index .settings-group :is(summary,a) { font-weight:450; }
 .journal-day::before { display:none; }
+
+/* Secondary routes share the shell insets and layout; individual content keeps its own structure. */
+.shell .secondary-page { --secondary-gutter:clamp(16px,4.6vw,34px); padding-inline:var(--secondary-gutter); }
+.secondary-page .page-title:has(.back-control) { gap:10px; align-items:start; margin-bottom:10px; }
+.secondary-page .page-title:has(.back-control) .page-heading { margin:4px 0 8px; min-height:44px; }
+.secondary-page .page-heading h1 { font-size:clamp(21px,5.6vw,28px); font-weight:660; }
+.secondary-page .page-title .back-control { margin:0; border-radius:14px; }
+.secondary-page .page-heading .button { min-height:42px; }
+.secondary-page .toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+
+.settings-section { margin-bottom:14px; }
+.settings-section .setting-row { margin:0; padding:8px 12px; border-radius:0; }
+.shell .settings-section .setting-row { background:none; }
+.settings-section .setting-row + .setting-row, .settings-link + .settings-link { border-top:1px solid var(--line); }
+.settings-link { display:grid; grid-template-columns:minmax(0,1fr) auto 16px; align-items:center; gap:8px; min-height:46px; }
+.settings-link small { grid-column:2; text-align:right; }
+.settings-link > svg:last-child { grid-column:3; }
+
+.form-group { display:grid; gap:11px; min-width:0; border:1px solid var(--line); border-radius:15px; margin:0; padding:11px 12px 12px; }
+.form-group legend { padding-inline:5px; color:var(--muted); font-size:var(--type-caption); font-weight:650; }
+.form-group label { display:grid; gap:4px; min-width:0; margin:0; font-size:var(--type-label); }
+.form-group :is(input,select,textarea) { margin:0; }
+.shell :is(.form-group,.record-editor) :is(input:not([type="checkbox"],[type="range"],[type="radio"],[type="file"]),select,textarea) {
+  width:100%; min-width:0; padding:9px 10px; color:var(--text); background:var(--soft);
+  border:1px solid var(--line); border-radius:11px; min-height:44px; font:inherit;
+}
+.form-group .study-check { display:flex; align-items:center; }
+.select-control { display:grid; position:relative; min-width:0; align-items:center; }
+.shell .select-control select { appearance:none; padding-inline-end:32px; }
+.select-control svg { position:absolute; inset-inline-end:10px; pointer-events:none; color:var(--muted); }
+.record-editor,.course-editor,.term-editor { display:grid; gap:12px; }
+.term-editor { max-width:52rem; }
+.form-group textarea { resize:vertical; min-block-size:90px; }
+.record-editor textarea[name="detail"] { line-height:1.55; }
+
+.action-bar { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+.action-bar .button { min-height:44px; }
+.detail-body { margin-block:6px 17px; padding-inline:2px; max-width:67ch; overflow-wrap:anywhere; }
+.detail-body .entry-text { font-size:1rem; white-space:pre-wrap; line-height:1.65; }
+.detail-meta { font-size:var(--type-caption); color:var(--muted); margin-bottom:8px; }
+
+.page-empty { display:grid; justify-items:center; text-align:center; gap:7px; min-height:144px; align-content:center; padding:20px 12px; }
+.page-empty h2 { font-size:var(--type-body); font-weight:650; }
+.page-empty p { margin:0 0 5px; color:var(--muted); font-size:var(--type-label); }
+.shell[data-wallpaper-ink] .page-empty, .shell[data-wallpaper-ink] .page-empty p { color:var(--wallpaper-fg); }
+.memo-grid > .page-empty { column-span:all; }
+
+.image-picker { display:flex; align-items:center; flex-wrap:wrap; gap:11px; }
+.image-picker-preview { width:65px; height:65px; border-radius:12px; object-fit:cover; background:var(--soft); }
+.image-picker small { display:block; margin-top:4px; color:var(--muted); overflow-wrap:anywhere; }
+.gallery-grid .gallery-tile { background:none; padding:0 0 6px; }
+.gallery-grid .record-image { border-radius:14px; }
+.gallery-grid .gallery-caption { padding:6px 2px 0; }
+.roles-grid .entry-text,.outfit-card .entry-text { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:4; overflow:hidden; }
+.memo-note .entry-text { line-height:1.5; margin:5px 0 9px; }
+.todo-group .todo-row small { opacity:.88; }
+
+.shell .glass.journal-add { right:max(18px,calc((100vw - 900px)/2 + 18px),calc(var(--safe-right) + 12px)); }
+.shell:has(dialog[open]) .journal-add { visibility:hidden; }
+@media (max-width:760px) {
+  .shell .glass.journal-add { right:max(calc((100vw - 540px)/2 + 15px),calc(var(--safe-right) + 16px)); }
+  .shell .glass.page-sheet:not(.wide) {
+    position:fixed; inset:auto 0 0;
+    width:min(100%,630px); max-width:100%; margin:0 auto;
+    max-height:calc(100dvh - var(--safe-top) - 14px);
+    border-radius:24px 24px 0 0;
+    padding-bottom:var(--safe-bottom);
+    overflow:auto;
+    overscroll-behavior:contain;
+    scroll-padding-bottom:86px;
+  }
+  .shell[data-keyboard="true"] .glass.page-sheet:not(.wide) {
+    inset:calc(var(--safe-top) + 6px) 0 auto;
+    max-height:calc(var(--keyboard-height,100dvh) - var(--safe-top) - 12px);
+    padding-bottom:0;
+    border-radius:22px;
+  }
+  .page-sheet .dialog-body { padding:4px max(15px,var(--safe-right)) 14px max(15px,var(--safe-left)); }
+  .page-sheet .dialog-head { margin-bottom:8px; }
+  .page-sheet .dialog-head h2 { font-size:20px; line-height:1.2; }
+  .page-sheet .action-bar {
+    position:sticky; z-index:2; bottom:0;
+    padding:8px 0 3px; background:var(--surface); border-top:1px solid var(--line);
+    border-radius:12px 12px 0 0;
+  }
+}
+.secondary-page .term-editor .action-bar {
+  position:sticky; z-index:2; bottom:max(6px,var(--safe-bottom));
+  padding:8px 10px; border-radius:14px; background:var(--surface); border:1px solid var(--line);
+}
+.form-group input[type="color"] { cursor:pointer; }
+.form-group input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
+.form-group input[type="color"]::-webkit-color-swatch { border:1px solid var(--line); border-radius:7px; }
+.form-group input[type="color"]::-moz-color-swatch { border:1px solid var(--line); border-radius:7px; }

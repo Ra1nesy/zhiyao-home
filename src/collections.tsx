@@ -21,7 +21,6 @@ function GalleryTile({ entry, actions, selected, onSelect }: { entry: Entry; act
           aria-pressed={entry.favorite} onClick={() => actions.favorite(entry)}><Heart fill={entry.favorite ? 'currentColor' : 'none'}/></button>}
     </div>
     <div className="gallery-caption"><h3>{entry.title}</h3>{entry.category && <small>{entry.category}</small>}</div>
-    {entry.detail && <p className="entry-text">{entry.detail}</p>}
   </article>
 }
 

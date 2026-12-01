@@ -1,6 +1,6 @@
-import { createElement, useEffect, useId, useRef, useState } from 'react'
+import { createElement, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ComponentPropsWithRef, CSSProperties, PointerEvent, ReactNode } from 'react'
-import { Check, ChevronDown, ChevronLeft, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from 'lucide-react'
 import { liftDialog, motionEnabled, settleDialog } from './motion'
 
 const dialogs: HTMLDialogElement[] = []
@@ -56,29 +56,17 @@ export function Segments<T extends string>({ label, value, options, onChange, sl
 export function ChoiceMenu<T extends string>({ label, value, options, onChange }: {
   label: string; value: T; options: readonly Option<T>[]; onChange: (value: T) => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
-  const id = useId()
-  useEffect(() => {
-    if (!open || !ref.current) return
-    const close = showDialog(ref.current)
-    const animation = liftDialog(ref.current)
-    return () => { animation?.cancel(); close() }
-  }, [open])
   return <>
     <button className="button secondary choice-trigger" type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
       {label}<span>{options.find(option => option.value === value)?.label ?? value}</span><ChevronDown size={16}/>
     </button>
-    {open && <Glass as="dialog" ref={ref} className="choice-sheet" aria-labelledby={id}
-      onCancel={event => { event.preventDefault(); setOpen(false) }} onClick={event => { if (event.target === ref.current) setOpen(false) }}>
-      <div className="dialog-body">
-        <header className="dialog-head"><h2 id={id}>{label}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={() => setOpen(false)}><X size={20}/></button></header>
-        {options.map(option => <button className="menu-choice" type="button" key={option.value} aria-pressed={option.value === value}
-          onClick={() => { onChange(option.value); setOpen(false) }}>
-          {option.label}{option.value === value && <Check size={18}/>}
-        </button>)}
-      </div>
-    </Glass>}
+    {open && <Modal title={label} className="choice-sheet" onClose={() => setOpen(false)}>
+      {options.map(option => <button className="menu-choice" type="button" key={option.value} aria-pressed={option.value === value}
+        onClick={() => { onChange(option.value); setOpen(false) }}>
+        {option.label}{option.value === value && <Check size={18}/>}
+      </button>)}
+    </Modal>}
   </>
 }
 
@@ -107,7 +95,7 @@ export function Modal({ children, title, onClose, wide = false, className = '' }
   const ref = useRef<HTMLDialogElement>(null)
   const headingId = useId()
   const drag = useRef<{ id: number; start: number; offset: number; time: number } | undefined>(undefined)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     if (!dialog) return
     const close = showDialog(dialog)
@@ -142,7 +130,7 @@ export function Modal({ children, title, onClose, wide = false, className = '' }
     }
   }
 
-  return <Glass as="dialog" ref={ref} aria-labelledby={headingId} className={wide ? 'wide ' + className : className} onCancel={event => { event.preventDefault(); onClose() }}
+  return <Glass as="dialog" ref={ref} aria-labelledby={headingId} className={(wide ? 'wide ' : 'page-sheet ') + className} onCancel={event => { event.preventDefault(); onClose() }}
     onClick={event => { if (event.target === ref.current) onClose() }}>
     <div className="dialog-grip" aria-hidden="true" onPointerDown={beginDrag} onPointerMove={moveDrag}
       onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}/>
@@ -151,6 +139,52 @@ export function Modal({ children, title, onClose, wide = false, className = '' }
       {children}
     </div>
   </Glass>
+}
+
+export function SettingsGroup({ title, children }: { title?: string; children: ReactNode }) {
+  return <section className="settings-section">{title && <h2>{title}</h2>}
+    <Glass as="div" layer="group" className="settings-group">{children}</Glass>
+  </section>
+}
+
+export function SettingLink({ href, label, status }: { href: string; label: string; status?: string }) {
+  return <a href={href} className="settings-link"><span>{label}</span>
+    {status && <small>{status}</small>}<ChevronRight size={16} aria-hidden="true"/>
+  </a>
+}
+
+export function FormGroup({ title, children }: { title: string; children: ReactNode }) {
+  return <fieldset className="form-group"><legend>{title}</legend>{children}</fieldset>
+}
+
+export function InputField({ label, ...props }: ComponentPropsWithRef<'input'> & { label: string }) {
+  return <label className="input-field">{label}<input {...props}/></label>
+}
+
+export function SelectControl(props: ComponentPropsWithRef<'select'>) {
+  return <span className="select-control"><select {...props}/><ChevronDown size={16} aria-hidden="true"/></span>
+}
+
+export function ActionBar({ children }: { children: ReactNode }) {
+  return <div className="action-bar">{children}</div>
+}
+
+export function DetailBody({ children, meta }: { children: ReactNode; meta?: ReactNode }) {
+  return <div className="detail-body">{meta && <p className="detail-meta">{meta}</p>}{children}</div>
+}
+
+export function EmptyState({ title, children, icon }: { title: string; children?: ReactNode; icon?: ReactNode }) {
+  return <div className="page-empty">{icon && <span aria-hidden="true">{icon}</span>}<h2>{title}</h2>{children}</div>
+}
+
+export function ConfirmDialog({ title, children, label, busy, onClose, onConfirm }: {
+  title: string; children: ReactNode; label: string; busy?: boolean; onClose: () => void; onConfirm: () => void
+}) {
+  return <Modal title={title} className="confirmation-sheet" onClose={() => { if (!busy) onClose() }}>
+    {children}
+    <ActionBar><button type="button" className="button secondary" disabled={busy} onClick={onClose}>取消</button>
+      <button type="button" className="button danger" disabled={busy} onClick={onConfirm}>{label}</button></ActionBar>
+  </Modal>
 }
 
 export function JournalAdd({ label, onClick }: { label: string; onClick: () => void }) {

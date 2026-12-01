@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, Ellipsis, Info, Plus, Search } from 'lucide-react'
-import { Glass, JournalAdd, Modal, PageHeading } from '../appearance-ui'
+import { ActionBar, ConfirmDialog, DetailBody, EmptyState, FormGroup, Glass, InputField, Modal, PageHeading, SelectControl } from '../appearance-ui'
 import { useLongPress } from '../long-press'
 import { dayKey, validDay } from '../journal'
 import { saveLocalFile } from '../platform'
@@ -69,24 +69,30 @@ function CourseForm({course,study,save,close}: {course:Course;study:Study;save:C
     if (conflicts(next,study.courses).length) setReview(next)
     else void submit(next)
   }
-  return <form onSubmit={collect} className="study-form">
-    <label>课程名称<input name="name" required maxLength={100} value={name} onChange={event=>setName(event.target.value)}/></label>
-    <div className="study-form-pair"><label>教师<input name="teacher" defaultValue={course.teacher}/></label><label>教室<input name="location" defaultValue={course.location}/></label></div>
-    <div className="study-form-pair"><label>学分<input name="credit" type="number" min="0" step=".1" required defaultValue={course.credit}/></label><label>课程颜色<input name="color" type="color" value={color} onChange={event=>setManualColor(event.target.value)}/></label></div>
-    <label>星期<select value={editorDay} onChange={e=>setEditorDay(+e.target.value)}>{weekdays.map((day,i)=><option key={day} value={i+1}>{day}</option>)}</select></label>
+  return <form onSubmit={collect} className="study-form course-editor">
+    <FormGroup title="课程资料">
+    <InputField label="课程名称" name="name" required maxLength={100} value={name} onChange={event=>setName(event.target.value)}/>
+    <div className="study-form-pair"><InputField label="教师" name="teacher" defaultValue={course.teacher}/><InputField label="教室" name="location" defaultValue={course.location}/></div>
+    <div className="study-form-pair"><InputField label="学分" name="credit" type="number" min="0" step=".1" required defaultValue={course.credit}/><InputField label="课程颜色" name="color" type="color" value={color} onChange={event=>setManualColor(event.target.value)}/></div>
+    </FormGroup>
+    <FormGroup title="上课时间">
+    <label>星期<SelectControl value={editorDay} onChange={e=>setEditorDay(+e.target.value)}>{weekdays.map((day,i)=><option key={day} value={i+1}>{day}</option>)}</SelectControl></label>
     <div className="study-form-pair">{[['开始节次',editorStart,setEditorStart],['结束节次',editorEnd,setEditorEnd]].map(([label,value,change])=><label key={String(label)}>{String(label)}
-      <select value={Number(value)} onChange={e=>(change as (value:number)=>void)(+e.target.value)}>{study.term.periods.map((period,i)=><option key={i} value={i}>{period.name} · {period.start}</option>)}</select>
+      <SelectControl value={Number(value)} onChange={e=>(change as (value:number)=>void)(+e.target.value)}>{study.term.periods.map((period,i)=><option key={i} value={i}>{period.name} · {period.start}</option>)}</SelectControl>
     </label>)}</div>
-    <label>周次模式<select value={mode} onChange={e=>setMode(e.target.value)}><option value="range">连续范围或单双周</option><option value="specific">指定周次</option></select></label>
-    {mode==='range'?<><div className="study-form-pair"><label>起始周<input type="number" name="first" min="1" max="40" required defaultValue={course.startWeek}/></label><label>结束周<input type="number" name="last" min="1" max="40" required defaultValue={course.endWeek}/></label></div>
-      <label>单双周<select name="parity" defaultValue={course.oe}><option value="all">每周</option><option value="odd">单周</option><option value="even">双周</option></select></label></>
-      :<label>指定周次<input name="weeks" placeholder="1–4、7、9（用 1-4 表示区间）" defaultValue={course.weeks.join('、')}/></label>}
+    </FormGroup>
+    <FormGroup title="教学周">
+    <label>周次模式<SelectControl value={mode} onChange={e=>setMode(e.target.value)}><option value="range">连续范围或单双周</option><option value="specific">指定周次</option></SelectControl></label>
+    {mode==='range'?<><div className="study-form-pair"><InputField label="起始周" type="number" name="first" min="1" max="40" required defaultValue={course.startWeek}/><InputField label="结束周" type="number" name="last" min="1" max="40" required defaultValue={course.endWeek}/></div>
+      <label>单双周<SelectControl name="parity" defaultValue={course.oe}><option value="all">每周</option><option value="odd">单周</option><option value="even">双周</option></SelectControl></label></>
+      :<InputField label="指定周次" name="weeks" placeholder="1–4、7、9（用 1-4 表示区间）" defaultValue={course.weeks.join('、')}/>}
+    </FormGroup>
     {mates.length>0&&<p className="study-sub">同节次：{mates.map(item=>item.name).join('、')}</p>}
     {error&&<p role="alert">{error}</p>}
     {review&&<div className="study-warning" role="alert">与 {matches.map(item=>item.name).join('、')} 冲突。
       <button type="button" className="button secondary" disabled={pending} onClick={()=>setReview(undefined)}>继续编辑</button>
       <button type="button" className="button primary" disabled={pending} onClick={()=>void submit(review)}>仍然保存</button></div>}
-    {!review&&<button className="button primary" disabled={pending}>保存课程</button>}
+    {!review&&<ActionBar><button className="button primary" disabled={pending}>保存课程</button></ActionBar>}
   </form>
 }
 
@@ -178,24 +184,21 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
       {!study.term.start&&<a className="button secondary" href="#study-term">设置学期开始日期</a>}
     </Modal>}
     {detail&&<Modal className="study-panel" title={detail.name} onClose={()=>setDetail(undefined)}>
-      <dl className="study-details"><dt>教师</dt><dd>{detail.teacher||'未填写'}</dd><dt>教室</dt><dd>{detail.location||'未填写'}</dd>
+      <DetailBody><dl className="study-details"><dt>教师</dt><dd>{detail.teacher||'未填写'}</dd><dt>教室</dt><dd>{detail.location||'未填写'}</dd>
         <dt>学分</dt><dd>{detail.credit}</dd><dt>时间</dt><dd>{weekdays[detail.day-1]} {study.term.periods[detail.start].start}–{study.term.periods[detail.end].end}</dd>
-        <dt>周次</dt><dd>{courseWeeks(detail).join('、')||'无适用周次'}</dd></dl>
+        <dt>周次</dt><dd>{courseWeeks(detail).join('、')||'无适用周次'}</dd></dl></DetailBody>
       {!!conflicts(detail,study.courses).length&&<p className="study-warning">课程冲突：{conflicts(detail,study.courses).map(course=>course.name).join('、')}</p>}
-      <div className="study-actions"><button className="button primary" onClick={()=>{setEdit(detail);setDetail(undefined)}}>编辑课程</button>
+      <ActionBar><button className="button primary" onClick={()=>{setEdit(detail);setDetail(undefined)}}>编辑课程</button>
         <button className="button secondary" onClick={()=>{setEdit(emptyCourse(detail.day,detail.start));setDetail(undefined)}}>添加同节次课程</button>
-        <button className="button secondary" onClick={()=>{setDeleteCourse(detail);setDetail(undefined)}}>删除课程</button></div>
+        <button className="button secondary" onClick={()=>{setDeleteCourse(detail);setDetail(undefined)}}>删除课程</button></ActionBar>
     </Modal>}
     {edit&&<Modal className="study-panel" title={study.courses.some(course=>course.id===edit.id)?'编辑课程':'添加课程'} onClose={()=>setEdit(undefined)}><CourseForm course={edit} study={study} save={save} close={()=>setEdit(undefined)}/></Modal>}
-    {deleteCourse&&<Modal className="study-panel" title="删除课程？" onClose={()=>{if(!savingDelete)setDeleteCourse(undefined)}}>
-      <p>{deleteCourse.name}</p>{deleteError&&<p role="alert">{deleteError}</p>}
-      <button className="button primary" disabled={savingDelete} onClick={async()=>{
-        setSavingDelete(true)
-        try {await save({...study,courses:study.courses.filter(course=>course.id!==deleteCourse.id)});setDeleteCourse(undefined)}
-        catch(e){setDeleteError(String(e))}
-        finally{setSavingDelete(false)}
-      }}>确认删除</button>
-    </Modal>}
+    {deleteCourse&&<ConfirmDialog title="删除课程？" label="确认删除" busy={savingDelete} onClose={()=>setDeleteCourse(undefined)} onConfirm={async()=>{
+      setSavingDelete(true)
+      try {await save({...study,courses:study.courses.filter(course=>course.id!==deleteCourse.id)});setDeleteCourse(undefined)}
+      catch(e){setDeleteError(String(e))}
+      finally{setSavingDelete(false)}
+    }}><p>{deleteCourse.name}</p>{deleteError&&<p role="alert">{deleteError}</p>}</ConfirmDialog>}
     {date&&<Modal className="study-panel" title={dayKey(date)} onClose={()=>setDate(undefined)}><DayList study={study} date={date}/><a className="button secondary" href={'#study-calendar'} onClick={()=>sessionStorage.setItem('zhiyao-study-day',dayKey(date))}>管理节假日与调休</a></Modal>}
   </>
 }
@@ -214,25 +217,24 @@ function TermForm({study,save,periods,now}: {study:Study;save:Change;periods:boo
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   const change=(index:number,patch:Partial<Period>)=>setTerm({...term,periods:term.periods.map((p,i)=>i===index?{...p,...patch}:p)})
-  return <form className="study-form study-surface" onSubmit={async e=>{
+  return <form className="study-form term-editor" onSubmit={async e=>{
     e.preventDefault();setBusy(true)
     try {await save(parseStudy({...study,term}));setNotice(periods?'节次已保存':'学期已保存')}
     catch(e){setNotice(e instanceof Error?e.message:String(e))}
     finally {setBusy(false)}
   }}>
-    {!periods&&<><label>学期名称<input value={term.name} onChange={e=>setTerm({...term,name:e.target.value})}/></label>
-    <label>学校名称<input value={term.school} onChange={e=>setTerm({...term,school:e.target.value})}/></label>
-    <label>学期开始日期<input type="date" value={term.start} onChange={e=>setTerm({...term,start:e.target.value})}/></label>
+    {!periods&&<FormGroup title="学期信息"><InputField label="学期名称" value={term.name} onChange={e=>setTerm({...term,name:e.target.value})}/>
+    <InputField label="学校名称" value={term.school} onChange={e=>setTerm({...term,school:e.target.value})}/>
+    <InputField label="学期开始日期" type="date" value={term.start} onChange={e=>setTerm({...term,start:e.target.value})}/>
     <p className="study-sub">以开始日期所在周的周一为第 1 周。</p>
-    {validDay(term.start)&&<p>今天为教学周第 {teachingWeek(term.start,now)} 周</p>}</>}
+    {validDay(term.start)&&<p>今天为教学周第 {teachingWeek(term.start,now)} 周</p>}</FormGroup>}
     {periods&&<><p className="study-sub">隐藏节次仅影响周表显示。</p>
-    {term.periods.map((period,index)=><fieldset className="study-period-form" key={index}>
-      <legend>第 {index+1} 行</legend>
-      <label>名称<input required value={period.name} onChange={e=>change(index,{name:e.target.value})}/></label>
+    {term.periods.map((period,index)=><FormGroup key={index} title={'第 '+(index+1)+' 行'}>
+      <InputField label="名称" required value={period.name} onChange={e=>change(index,{name:e.target.value})}/>
       <div className="study-form-pair"><label>上课<input required aria-label={`第 ${index+1} 行上课`} type="time" value={period.start} onChange={e=>change(index,{start:e.target.value})}/></label>
         <label>下课<input required aria-label={`第 ${index+1} 行下课`} type="time" value={period.end} onChange={e=>change(index,{end:e.target.value})}/></label></div>
       <label className="study-check"><input type="checkbox" checked={!period.hidden} onChange={e=>change(index,{hidden:!e.target.checked})}/>显示在周表</label>
-    </fieldset>)}
+    </FormGroup>)}
     <div className="study-actions">
       <button type="button" className="button secondary" disabled={term.periods.length>=24||term.periods.at(-1)!.end>='23:59'} onClick={()=>{
         const last=term.periods.at(-1)!.end
@@ -241,7 +243,7 @@ function TermForm({study,save,periods,now}: {study:Study;save:Change;periods:boo
       <button type="button" className="button secondary" disabled={term.periods.length<=1||study.courses.some(course=>course.end>=term.periods.length-1)}
         onClick={()=>setTerm({...term,periods:term.periods.slice(0,-1)})}>移除末节</button>
     </div></>}
-    <button className="button primary" disabled={busy}>{periods?'保存节次':'保存学期'}</button>
+    <ActionBar><button className="button primary" disabled={busy}>{periods?'保存节次':'保存学期'}</button></ActionBar>
     {notice&&<p role="status">{notice}</p>}
   </form>
 }
@@ -252,11 +254,13 @@ function StudyItemTitle({name, open, edit}: {name:string;open:()=>void;edit?:()=
   const hold=useLongPress<HTMLButtonElement>(edit)
   return <button type="button" className="study-item-title" {...hold} onClick={open}>{name}</button>
 }
-function StudyList({study, type, now, save, journalQuery}: {study:Study;type:ListKey;now:Date;save:Change;journalQuery?:string}) {
+function StudyList({study, type, now, save, journalQuery, creating, onCancelCreate}: {study:Study;type:ListKey;now:Date;save:Change;journalQuery?:string;creating?:boolean;onCancelCreate:()=>void}) {
   const [detail,setDetail]=useState<ListItem>()
   const [quick,setQuick]=useState(false)
   const [query,setQuery]=useState(()=>sessionStorage.getItem('zhiyao-journal-'+type)??'')
-  const [formItem,setFormItem]=useState<ListItem|'new'>()
+  const [editing,setFormItem]=useState<ListItem|'new'>()
+  const formItem=editing??(creating?'new':undefined)
+  const closeForm=()=>{setFormItem(undefined);onCancelCreate();setNotice('')}
   const [deleting,setDeleting]=useState<ListItem>()
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
@@ -294,7 +298,7 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
       if(!url) {setNotice('请输入有效的 HTTP 或 HTTPS 网址');return}
       record={id,name:text('title')||url,url}
     }
-    void update([...items.filter(entry=>entry.id!==id),record]).then(ok=>{if(ok)setFormItem(undefined)})
+    void update([...items.filter(entry=>entry.id!==id),record]).then(ok=>{if(ok)closeForm()})
   }
   const show=(entry:ListItem|'new')=>{setNotice('');setDetail(undefined);setFormItem(entry)}
   function view(entry:ListItem, menu=false) {setQuick(menu);setDetail(entry)}
@@ -306,10 +310,10 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
     {name:'其他待办',entries:matches.filter(entry=>'done'in entry&&!entry.done&&entry.due!==today)},
     {name:'已完成',entries:matches.filter(entry=>'done'in entry&&entry.done)},
   ]
-  const empty=<div className="journal-empty"><b>{(journalQuery??query).trim()?'没有找到匹配的'+title:'还没有'+title}</b>
-    {journalQuery!==undefined&&<p>{(journalQuery??query).trim()?'试试其他关键词。':type==='todos'?'点「＋」添加一件待办。':'点「＋」保存一条备忘。'}</p>}</div>
+  const empty=<EmptyState title={(journalQuery??query).trim()?'没有找到匹配的'+title:'还没有'+title}>
+    {journalQuery!==undefined&&<p>{(journalQuery??query).trim()?'试试其他关键词。':type==='todos'?'点「＋」添加一件待办。':'点「＋」保存一条备忘。'}</p>}</EmptyState>
   return <>
-    {journalQuery!==undefined?<JournalAdd label={'添加'+title} onClick={()=>show('new')}/>:<div className="toolbar journal-tools">
+    {journalQuery===undefined&&<div className="toolbar journal-tools">
       <label className="search"><Search size={18}/><input aria-label={'搜索'+title} placeholder={'搜索'+title} value={query} onChange={event=>{
         const value=event.target.value;setQuery(value);sessionStorage.setItem('zhiyao-journal-'+type,value)
       }}/></label>
@@ -345,20 +349,21 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
       </Glass>):empty}
     </div>}
     {detail&&<Modal className="study-panel" title={quick?nameOf(detail)+' · 快捷操作':nameOf(detail)} onClose={()=>setDetail(undefined)}>
-      {!quick&&'body'in detail&&<p className="entry-text">{detail.body}</p>}
+      {!quick&&'body'in detail&&<DetailBody meta={new Date(detail.t).toLocaleString('zh-CN')}><p className="entry-text">{detail.body}</p></DetailBody>}
       {!quick&&'due'in detail&&<p>{[priority[detail.pri],detail.due].filter(Boolean).join(' · ')}</p>}
       {!quick&&'date'in detail&&<p>{detail.date}</p>}
       {!quick&&'url'in detail&&<a href={detail.url} target="_blank" rel="noopener noreferrer">{detail.url}</a>}
-      <div className="study-actions">{quick&&<button className="button secondary" onClick={()=>setQuick(false)}>查看</button>}
+      <ActionBar>{quick&&<button className="button secondary" onClick={()=>setQuick(false)}>查看</button>}
         <button className="button secondary" onClick={()=>show(detail)}>编辑</button>
-        <button className="button secondary" onClick={()=>{setNotice('');setDeleting(detail);setDetail(undefined)}}>删除</button></div>
+        <button className="button secondary" onClick={()=>{setNotice('');setDeleting(detail);setDetail(undefined)}}>删除</button></ActionBar>
     </Modal>}
     {notice&&!formItem&&!deleting&&<p role="alert">{notice}</p>}
-    {formItem&&<Modal className="study-panel" title={(item?'编辑':'添加')+title} onClose={()=>{if(!busy)setFormItem(undefined)}}>
-      <form className="study-form" onSubmit={write}>
+    {formItem&&<Modal className="study-panel" title={(item?'编辑':'添加')+title} onClose={()=>{if(!busy)closeForm()}}>
+      <form className="study-form record-editor" onSubmit={write}>
+        <FormGroup title={type==='todos'?'任务内容':'记录内容'}>
         <label>{type==='todos'?'事项':'标题'}<input name="title" required={type==='todos'||type==='countdowns'} defaultValue={item?('text'in item?item.text:'title'in item?item.title:item.name):''}/></label>
         {type==='todos'&&<>
-          <label>优先级<select name="pri" defaultValue={item&&'pri'in item?item.pri:0}>{priority.map((label,i)=><option key={label} value={i}>{label}</option>)}</select></label>
+          <label>优先级<SelectControl name="pri" defaultValue={item&&'pri'in item?item.pri:0}>{priority.map((label,i)=><option key={label} value={i}>{label}</option>)}</SelectControl></label>
           <label>截止日期<input name="date" type="date" defaultValue={item&&'due'in item?item.due:''}/></label>
           <label className="study-check"><input type="checkbox" name="top" defaultChecked={item&&'top'in item?item.top:false}/>置顶待办</label>
         </>}
@@ -367,13 +372,14 @@ function StudyList({study, type, now, save, journalQuery}: {study:Study;type:Lis
           <label>类型<select name="kind" defaultValue={item&&'kind'in item?item.kind:'exam'}>{Object.entries(dateKinds).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label></>}
         {type==='sites'&&<label>网址<input name="url" inputMode="url" required defaultValue={item&&'url'in item?item.url:''}/></label>}
         {notice&&<p role="alert">{notice}</p>}
-        <button className="button primary" disabled={busy}>保存</button>
+        </FormGroup>
+        <ActionBar><button className="button primary" disabled={busy}>保存</button></ActionBar>
       </form>
     </Modal>}
-    {deleting&&<Modal className="study-panel" title={`删除${title}？`} onClose={()=>{if(!busy)setDeleting(undefined)}}>
-      {notice&&<p role="alert">{notice}</p>}
-      <button className="button primary" disabled={busy} onClick={()=>void update(items.filter(entry=>entry.id!==deleting.id)).then(ok=>{if(ok)setDeleting(undefined)})}>确认删除</button>
-    </Modal>}
+    {deleting&&<ConfirmDialog title={`删除${title}？`} label="确认删除" busy={busy} onClose={()=>setDeleting(undefined)}
+      onConfirm={()=>void update(items.filter(entry=>entry.id!==deleting.id)).then(ok=>{if(ok)setDeleting(undefined)})}>
+      <p>{nameOf(deleting)}</p>{notice&&<p role="alert">{notice}</p>}
+    </ConfirmDialog>}
   </>
 }
 
@@ -498,13 +504,13 @@ function DataTools({study,save}: {study:Study;save:Change}) {
   </div>
 }
 
-export function StudyCenter({route,study,now,save,journalQuery}: {route:StudyRoute;study:Study;now:Date;save:Change;journalQuery?:string}) {
+export function StudyCenter({route,study,now,save,journalQuery,creating,onCancelCreate}: {route:StudyRoute;study:Study;now:Date;save:Change;journalQuery?:string;creating?:boolean;onCancelCreate:()=>void}) {
   if(route==='study')return <Timetable study={study} now={now} save={save}/>
   const key=({'study-todos':'todos','study-memos':'memos','study-dates':'countdowns','study-sites':'sites'} as const)[route as 'study-todos'|'study-memos'|'study-dates'|'study-sites']
   const totals=route==='study-stats'?statistics(study):undefined
   return <>
     {journalQuery===undefined&&<PageHeading title={studyRoutes[route]} back="#me"/>}
-    {key&&<StudyList key={key} study={study} type={key} now={now} save={save} journalQuery={journalQuery}/>}
+    {key&&<StudyList key={key} study={study} type={key} now={now} save={save} journalQuery={journalQuery} creating={creating} onCancelCreate={onCancelCreate}/>}
     {(route==='study-term'||route==='study-periods')&&<TermForm study={study} save={save} periods={route==='study-periods'} now={now}/>}
     {route==='study-calendar'&&<Calendar study={study} now={now} save={save}/>}
     {route==='study-data'&&<DataTools study={study} save={save}/>}
