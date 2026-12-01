@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, Camera, ChevronLeft, ChevronRight, Download, Flower2, Heart, Home, Image, Menu, Moon, PenLine, Plus, Search, Settings, Shirt, Sparkles, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { BookHeart, Camera, ChevronLeft, ChevronRight, Download, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { exportBackup, list, readBackup, remove, save, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import './style.css'
@@ -13,13 +13,16 @@ const sections = {
   wardrobe: { title: '穿搭衣柜', description: '收集衣物与搭配灵感', icon: Shirt, color: 'sage', action: '记录穿搭' },
   memory: { title: '记忆手账', description: '把值得记住的日子写下来', icon: BookHeart, color: 'rose', action: '写一篇手账' },
 }
-type Page = 'home' | 'backup' | Kind
+type Page = 'home' | 'backup' | 'me' | Kind
 const keys = Object.keys(sections) as Kind[]
 const isGallery = (kind: Page) => kind === 'photo' || kind === 'face'
 const date = (value: number) => new Date(value).toLocaleDateString('zh-CN')
 const initialPage = (): Page => {
   const hash = location.hash.slice(1)
-  return [...keys, 'backup'].includes(hash) ? hash as Page : 'home'
+  return [...keys, 'backup', 'me'].includes(hash) ? hash as Page : 'home'
+}
+function preference(key: string, fallback: string) {
+  try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
 }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -138,27 +141,37 @@ function App() {
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
   const [favorite, setFavorite] = useState(false)
-  const [menu, setMenu] = useState(false)
   const [editor, setEditor] = useState<{ kind: Kind; entry?: Entry }>()
   const [preview, setPreview] = useState<Entry>()
   const [deleting, setDeleting] = useState<Entry>()
   const [pendingBackup, setPendingBackup] = useState<Entry[]>()
   const [working, setWorking] = useState(false)
-  const [dark, setDark] = useState(() => {
-    try { return (localStorage.getItem('zhiyao-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' } catch { return false }
-  })
+  const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
+  const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000)
+    return () => clearInterval(timer)
+  }, [])
   const importInput = useRef<HTMLInputElement>(null)
   async function refresh() { setEntries(await list()); setReady(true); setStorageError('') }
   useEffect(() => { refresh().catch(error => setStorageError(message(error))) }, [])
   useEffect(() => {
-    const change = () => { setPage(initialPage()); setSearch(''); setCategory(''); setFavorite(false); setMenu(false); setNotice(''); window.scrollTo(0, 0) }
+    const change = () => { setPage(initialPage()); setSearch(''); setCategory(''); setFavorite(false); setNotice(''); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    try { localStorage.setItem('zhiyao-theme', dark ? 'dark' : 'light') } catch { /* Theme remains active for this visit. */ }
-  }, [dark])
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme }
+    apply()
+    media.addEventListener('change', apply)
+    try { localStorage.setItem('zhiyao-theme', theme) } catch { /* Session-only preference. */ }
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
+  useEffect(() => {
+    try { localStorage.setItem('zhiyao-dragon', dragon ? 'show' : 'hide') } catch { /* Session-only preference. */ }
+  }, [dragon])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 4400)
@@ -170,7 +183,7 @@ function App() {
     (!category || category === entry.category) && (!favorite || entry.favorite) &&
     [entry.title, entry.detail, entry.category].some(value => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
   const images = visible.filter(entry => entry.image)
-  const section = page !== 'home' && page !== 'backup' ? sections[page] : undefined
+  const section = page !== 'home' && page !== 'backup' && page !== 'me' ? sections[page] : undefined
 
   async function perform(action: () => Promise<unknown>, success: string) {
     if (working) return
@@ -179,37 +192,32 @@ function App() {
     catch (error) { setNotice('操作失败：' + message(error)) }
     finally { setWorking(false) }
   }
-  const nav = [{ key: 'home', title: '小屋首页', icon: Home }, ...keys.map(key => ({ key, ...sections[key] })), { key: 'backup', title: '数据备份', icon: Settings }]
+  const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'photo', title: '相册', icon: Camera }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
+  const active = ['home', 'photo', 'memory'].includes(page) ? page : 'me'
+  const hour = now.getHours()
+  const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
+  const LightIcon = period === '夜深了' ? Moon : Sun
+  const shortcuts = <div className="rooms">{keys.map(key => {
+    const { title, icon: Icon, color } = sections[key]
+    return <a className={'room ' + color} key={key} href={'#' + key}><span className="feature-icon"><Icon/></span><span>{title}<small>{entries.filter(e => e.kind === key).length} {isGallery(key) ? '张照片' : key === 'role' ? '份档案' : '条记录'}</small></span><ChevronRight size={16}/></a>
+  })}<a className="room peach" href="#backup"><span className="feature-icon"><Download/></span><span>数据备份<small>导入与导出</small></span><ChevronRight size={16}/></a></div>
 
-  return <div className="shell">
-    {menu && <button className="nav-overlay" aria-label="关闭导航" onClick={() => setMenu(false)}/>}
-    <aside className={'sidebar' + (menu ? ' open' : '')}>
-      <a className="brand" href="#home" onClick={() => setMenu(false)}><span className="brand-mark"><Flower2 size={24}/></span><span>知遥的小屋<small>ZHIYAO’S HOME</small></span></a>
-      <nav aria-label="小屋导航">{nav.map(({ key, title, icon: Icon }) => <a key={key} className={page === key ? 'active' : ''} aria-current={page === key ? 'page' : undefined} href={'#' + key} onClick={() => setMenu(false)}><Icon size={19}/>{title}</a>)}</nav>
-      <button className="theme-toggle" onClick={() => setDark(value => !value)}>{dark ? <Sun size={18}/> : <Moon size={18}/>} {dark ? '切换浅色模式' : '切换深色模式'}</button>
-    </aside>
+  return <div className="shell" data-period={period}>
+    <header className="mast"><a className="brand" href="#home"><Flower2/> 知遥的小屋</a><a href="#me" aria-label="个人设置"><Settings size={20}/></a></header>
+    <nav className="dock" data-active={active} aria-label="小屋导航">{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={19}/>{title}</a>)}</nav>
     <div className="workspace">
-      <header className="topbar">
-        <div><button className="icon-button menu-toggle" aria-label="打开导航" aria-expanded={menu} onClick={() => setMenu(value => !value)}><Menu size={22}/></button><Home size={17} className="crumb-icon"/><span>我的小屋</span>{page !== 'home' && <><ChevronRight size={15}/><strong>{section?.title ?? '数据备份'}</strong></>}</div>
-        <span className="private-label"><Heart size={14}/> 私人空间</span>
-      </header>
       <main className="main" id="main">
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
         {page === 'home' && <>
-          <section className="hero">
-            <div className="hero-inner">
-              <span className="hero-label"><Sparkles size={14}/> 欢迎回家</span>
-              <h1>知遥的小屋</h1>
-              <p>把喜欢的模样、柔软的回忆，<br/>都安放在这间小屋里。</p>
-              <a href="#photo" className="button primary"><Camera size={17}/> 打开写真相册</a>
-            </div>
-          </section>
-          <div className="section-heading"><h2>探索小屋</h2><span>每一间房，都藏着一点喜欢。</span></div>
-          <div className="feature-grid">
-            {keys.map(key => { const { title, description, icon: Icon, color } = sections[key]; return <a className={'feature ' + color} key={key} href={'#' + key}><span className="feature-icon"><Icon size={24}/></span><h3>{title}</h3><p>{description}</p><ChevronRight className="feature-chevron" size={17}/></a> })}
-            <a className="feature lavender" href="#backup"><span className="feature-icon"><Settings size={24}/></span><h3>数据备份</h3><p>打包收藏，也可以随时带走</p><ChevronRight className="feature-chevron" size={17}/></a>
-          </div>
-          <p className="home-footer"><Heart size={14}/> 照片和记忆存放在当前浏览器</p>
+          <div className="welcome"><div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，知遥<span>。</span></h1></div>{dragon && <Dragon/>}</div>
+          <div className="diary-strip"><BookHeart size={28}/><div><h2>今日手账</h2><p>此刻，有什么想记住的？</p></div><button className="button primary" disabled={!ready} onClick={() => setEditor({kind:'memory'})}><PenLine size={16}/> 写一笔</button></div>
+          <h2 className="rooms-title">探索小屋</h2>{shortcuts}
+        </>}
+        {page === 'me' && <>
+          <div className="page-heading"><h1>我的小屋</h1></div>
+          <div className="preferences"><label>外观主题<select value={theme} onChange={e => setTheme(e.target.value)}><option value="system">跟随系统</option><option value="light">奶油暖粉</option><option value="dark">玫瑰夜色</option><option value="mint">清新晨光</option></select></label>
+          <label>显示小龙伙伴<input type="checkbox" checked={dragon} onChange={e => setDragon(e.target.checked)}/></label></div>
+          <h2 className="rooms-title">小屋功能</h2>{shortcuts}
         </>}
         {section && <>
           <div className="page-heading"><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
@@ -245,7 +253,6 @@ function App() {
         </>}
       </main>
     </div>
-    <Dragon/>
     {notice && <div className="toast" role="status">{notice}</div>}
     {editor && <Editor kind={editor.kind} entry={editor.entry} categories={categories} onClose={() => setEditor(undefined)} onSave={async records => { await save(records); await refresh(); setEditor(undefined); setNotice('已保存') }}/>}
     {preview && <PhotoPreview entry={preview} onClose={() => setPreview(undefined)} total={images.length} onStep={delta => setPreview(images[(images.findIndex(entry => entry.id === preview.id) + delta + images.length) % images.length])}/>}
