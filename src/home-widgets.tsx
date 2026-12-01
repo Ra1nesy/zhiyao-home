@@ -29,7 +29,7 @@ const layout = (ids:WidgetId[]): Widget[] => ids.map(id=>({id,wide:['greeting','
 const presets = {
   study: {label:'学习布局', widgets:layout(['greeting','classes','clock','mascot','today','todos','dates','journal','quick'])},
   life: {label:'日常布局',widgets:layout(['greeting','mascot','photo','journal','todos','dates','quick'])},
-  scenic: {label:'壁纸优先布局',widgets:layout(['greeting','journal','link-study','link-photo','quick'])},
+  scenic: {label:'壁纸优先布局',widgets:layout(['greeting','journal','link-study','link-photo'])},
 } as const
 
 function read(): Widget[] {
@@ -64,6 +64,12 @@ export function HomeWidgets({study, entries, nickname, mascot, showGreeting, rea
   onJournal:()=>void;onPhoto:(entry:Entry)=>void
 }) {
   const [saved,setSaved]=useState(read)
+  const [preset,setPreset]=useState(()=>{
+    try {return localStorage.getItem('zhiyao-home-widget-preset') ||
+      (localStorage.getItem('zhiyao-home-layout')==='scenic'?'scenic':'study')}
+    catch{return 'study'}
+  })
+  const [pendingPreset,setPendingPreset]=useState(preset)
   const [draft,setDraft]=useState<Widget[]>()
   const [adding,setAdding]=useState(false)
   const [dragging,setDragging]=useState<WidgetId>()
@@ -90,10 +96,10 @@ export function HomeWidgets({study, entries, nickname, mascot, showGreeting, rea
   const hour=now.getHours()
   const greeting=hour<5||hour>=20?'夜深了':hour<11?'早上好':hour<16?'午安':'傍晚好'
   const title=(id:WidgetId)=>available.find(option=>option.id===id)?.label??id
-  function startEdit() {if(!readOnly){setDraft(saved);setNotice('')}}
+  function startEdit() {if(!readOnly){setDraft(saved);setPendingPreset(preset);setNotice('')}}
   function finish() {
     if(!draft)return
-    try{localStorage.setItem('zhiyao-home-widgets',JSON.stringify(draft));setSaved(draft);setDraft(undefined);setAdding(false);setNotice('首页已保存')}
+    try{localStorage.setItem('zhiyao-home-widgets',JSON.stringify(draft));localStorage.setItem('zhiyao-home-widget-preset',pendingPreset);setPreset(pendingPreset);setSaved(draft);setDraft(undefined);setAdding(false);setNotice('首页已保存')}
     catch{setNotice('无法保存首页，请检查设备存储空间')}
   }
   function move(id:WidgetId,target:number|WidgetId) {
@@ -135,14 +141,14 @@ export function HomeWidgets({study, entries, nickname, mascot, showGreeting, rea
     return <a className="widget-link" href={'#'+shortcut.id} data-room={shortcut.id}><Icon size={19}/>{shortcut.title}</a>
   }
   const displayed=draft??saved.filter(widget=>(widget.id!=='greeting'||showGreeting)&&(widget.id!=='mascot'||mascot))
-  return <div className="home-widgets">
+  return <div className="home-widgets" data-preset={draft?pendingPreset:preset}>
     {draft&&<div className="widget-edit-bar">
       <strong>编辑首页</strong>
       <button className="button secondary" onClick={()=>{setDraft(undefined);setAdding(false)}}>取消</button>
       <button className="button primary" onClick={finish}>完成</button>
     </div>}
     {draft&&<div className="widget-presets">{Object.entries(presets).map(([id,preset])=><button className="button secondary" key={id}
-      onClick={()=>{setDraft(preset.widgets);setAdding(false)}}>{preset.label}</button>)}</div>}
+      onClick={()=>{setDraft(preset.widgets);setPendingPreset(id);setAdding(false)}}>{preset.label}</button>)}</div>}
     <div className="widget-grid" data-editing={Boolean(draft)} onPointerDown={event=>{
       if(readOnly||draft||event.button!==0)return
       suppress.current=false

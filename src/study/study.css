@@ -117,3 +117,6 @@
 .mascot[data-state="sleeping"] .eye { scale:1 .18; animation:none; }
 .mascot[data-state="blinking"] .eye { animation-duration:3.2s; }
 .mascot[data-animated="false"] * { animation:none !important; }
+.home-widgets[data-preset="scenic"] { padding-top:clamp(45px,22svh,225px); }
+.home-content[data-layout="scenic"] .home-widgets[data-preset="scenic"] { padding-top:0; }
+.study-life-links { margin-top:12px; }

@@ -510,7 +510,12 @@ function App() {
             showGreeting={greeting === 'show'} readOnly={editingWallpaper} onJournal={() => setEditor({kind:'memory'})} onPhoto={setPreview}/>
         </div>}
         {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy}/> : <p role="status">正在读取学习数据…</p>)}
-        {page === 'me' && <><PageHeading title="设置"/><SettingsIndex summaries={summaries}/></>}
+        {page === 'me' && <><PageHeading title="设置"/><SettingsIndex summaries={summaries}/>
+          <div className="settings-index study-life-links"><div className="settings-group">
+            <a href="#role"><UserRound size={19}/>角色档案<ChevronRight size={16}/></a>
+            <a href="#face"><Image size={19}/>脸部参考<ChevronRight size={16}/></a>
+            <a href="#wardrobe"><Shirt size={19}/>穿搭衣柜<ChevronRight size={16}/></a>
+          </div></div></>}
         {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
         {page === 'home-layout' && <div className="settings-detail">
           <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
@@ -544,7 +549,7 @@ function App() {
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.5</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
+        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.6</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <PageHeading title={section.title} back={isRootPage(page) ? undefined : '#home'} room={page} description={section.description}
             action={section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}/>
