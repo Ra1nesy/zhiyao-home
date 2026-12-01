@@ -46,6 +46,8 @@ jobs:
             echo "::error::正式包只能从 main 构建"
             exit 1
           fi
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
       - name: Tests and bundled web assets
