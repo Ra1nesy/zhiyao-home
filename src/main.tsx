@@ -257,6 +257,29 @@ function App() {
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
   const [wallpaper, setWallpaper] = useState(defaultWallpaper)
   const [draft, setDraft] = useState<Wallpaper>()
+  const [wallpaperExit, setWallpaperExit] = useState<Page>()
+  const allowWallpaperExit = useRef(false)
+  const wallpaperDirty = useRef(false)
+  wallpaperDirty.current = Boolean(draft && Object.keys({...wallpaper,...draft}).some(key=>
+    wallpaper[key as keyof Wallpaper] !== draft[key as keyof Wallpaper]))
+  function requestWallpaperExit(target: Page) {
+    if (wallpaperDirty.current) setWallpaperExit(target)
+    else location.replace('#'+target)
+  }
+  function discardWallpaper(target: Page) {
+    allowWallpaperExit.current = true
+    setWallpaperExit(undefined)
+    setDraft(undefined)
+    location.replace('#'+target)
+  }
+  useEffect(() => {
+    if(page !== 'wallpaper') return
+    const warn = (event: BeforeUnloadEvent) => {
+      if (wallpaperDirty.current) { event.preventDefault(); event.returnValue = '' }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [page])
   const wallpaperImage = useRef<HTMLImageElement>(null)
   const [layout, setLayout] = useLocalPreference('zhiyao-home-layout', () => savedChoice('zhiyao-home-layout', layouts, 'standard'))
   const [placement, setPlacement] = useLocalPreference('zhiyao-home-placement', () => savedChoice('zhiyao-home-placement', placements, 'top'))
@@ -310,6 +333,12 @@ function App() {
       const before = currentPage.current
       const after = initialPage()
       if (before === after || !main.current || !lens.current) return
+      if (before === 'wallpaper' && wallpaperDirty.current && !allowWallpaperExit.current) {
+        history.pushState(null,'','#wallpaper')
+        setWallpaperExit(after)
+        return
+      }
+      allowWallpaperExit.current = false
       const shared = before === 'home' ? after : after === 'home' ? before : undefined
       const selector = shared ? `[data-room="${shared}"]` : ''
       const from = selector ? main.current.querySelector(selector)?.getBoundingClientRect() : undefined
@@ -329,6 +358,7 @@ function App() {
         setSelection(undefined)
         setCompactHeading(false)
         setPendingBackup(undefined)
+        setWallpaperExit(undefined)
         setAppreciating(false)
         if (after !== 'wallpaper') setDraft(undefined)
       })
@@ -350,7 +380,7 @@ function App() {
         return
       }
       const current = currentPage.current
-      if (current === 'wallpaper') location.replace('#me')
+      if (current === 'wallpaper') requestWallpaperExit('me')
       else if (current === 'home' && restoreButton.current) restoreButton.current.click()
       else if (current === 'home') void minimizeApp().catch(() => {})
       else if (canGoBack) history.back()
@@ -563,12 +593,16 @@ function App() {
       </main>
     </div>
     {editingWallpaper && <WallpaperEditor value={renderedWallpaper} onChange={setDraft} imageRef={wallpaperImage}
-      onCancel={() => location.replace('#me')} onSave={async value => {
+      onCancel={() => requestWallpaperExit('me')} onSave={async value => {
         await saveWallpaper(value)
         setWallpaper(value)
-        setDraft(undefined)
-        setNotice('外观已保存')
+        discardWallpaper('me')
       }}/>}
+    {wallpaperExit && <Modal title="放弃壁纸修改？" onClose={()=>setWallpaperExit(undefined)}>
+      <p>未完成的修改将被丢弃。</p>
+      <div className="dialog-actions"><button className="button secondary" onClick={()=>setWallpaperExit(undefined)}>继续编辑</button>
+        <button className="button danger" onClick={()=>discardWallpaper(wallpaperExit)}>放弃修改</button></div>
+    </Modal>}
     {appreciating && <button ref={restoreButton} className="appreciation-exit" aria-label="恢复界面" onClick={endAppreciation}/>}
     {notice && <div className="toast" role="status">{notice}</div>}
     {editor && <Editor kind={editor.kind} entry={editor.entry} categories={categories} onClose={() => setEditor(undefined)} onSave={async records => { await save(records); await refresh(); setEditor(undefined); setNotice('已保存') }}/>}

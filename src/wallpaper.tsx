@@ -108,6 +108,10 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
   onCancel: () => void; imageRef: RefObject<HTMLImageElement | null>
 }) {
   const [expanded, setExpanded] = useState(true)
+  const [positioning, setPositioning] = useState(false)
+  const [undo, setUndo] = useState<Wallpaper[]>([])
+  const rangeEdit = useRef(false)
+  const gestureRecorded = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const filePicker = useRef<HTMLInputElement>(null)
@@ -116,7 +120,13 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
   const latest = useRef(value)
   latest.current = value
 
-  function update(next: Wallpaper) {
+  function remember() {
+    const before = latest.current
+    setUndo(stack => [...stack.slice(-29), before])
+  }
+
+  function update(next: Wallpaper, record = true) {
+    if (record) remember()
     latest.current = next
     onChange(next)
   }
@@ -144,7 +154,8 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
       const source = (anchor + oldOverflow * start.value[axis] / 100) / start.value.zoom
       return clamp((source * zoom - (next[axis] - edge)) / overflow * 100, 0, 100)
     }
-    update({ ...latest.current, zoom, x: position('x', rect.width, image.naturalWidth, rect.left), y: position('y', rect.height, image.naturalHeight, rect.top) })
+    if (!gestureRecorded.current) { remember(); gestureRecorded.current = true }
+    update({ ...latest.current, zoom, x: position('x', rect.width, image.naturalWidth, rect.left), y: position('y', rect.height, image.naturalHeight, rect.top) }, false)
   }
 
   async function apply() {
@@ -156,27 +167,37 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
   }
 
   return <>
-    <div className="wallpaper-stage" aria-hidden="true"
+    {positioning && <div className="wallpaper-stage" aria-hidden="true"
       onPointerDown={event => {
         if (!value.image || busy || event.button !== 0 || points.current.size >= 2) return
+        if (!points.current.size) gestureRecorded.current = false
         points.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
         rebase()
         event.currentTarget.setPointerCapture(event.pointerId)
       }}
       onPointerMove={move}
-      onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>
+      onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>}
     <Glass as="section" className="wallpaper-sheet" aria-label="壁纸编辑器">
       <header className="sheet-heading">
         <button className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
-        <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
+        <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(open => !open) }}>
           壁纸编辑 {expanded ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
         </button>
-        <button className="button primary" disabled={busy} onClick={() => void apply()}>应用</button>
+        <button className="button primary" disabled={busy} onClick={() => void apply()}>完成</button>
       </header>
+      {positioning && <div className="wallpaper-actions wallpaper-position-active">
+        <span>拖动或双指缩放壁纸</span>
+        <button className="button secondary" onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(true) }}>锁定位置</button>
+      </div>}
       <div className="wallpaper-controls" hidden={!expanded}>
         <div className="wallpaper-actions">
           <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/> 选择本地图片</button>
-          <button className="button secondary" disabled={busy} onClick={() => { setError(''); update(defaultWallpaper) }}><RotateCcw size={16}/> 恢复默认</button>
+          <button className="button secondary" disabled={!value.image || busy} onClick={() => { setPositioning(true); setExpanded(false) }}>调整位置</button>
+          <button className="button secondary" disabled={!undo.length || busy} onClick={() => {
+            const previous = undo.at(-1)
+            if (previous) { update(previous, false); setUndo(stack => stack.slice(0,-1)) }
+          }}>撤销</button>
+          <button className="button secondary" disabled={busy} onClick={() => { setError(''); update(defaultWallpaper) }}><RotateCcw size={16}/> 重置</button>
           <input ref={filePicker} hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" onChange={async event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
@@ -202,9 +223,13 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
           onChange={contentTone => update({ ...latest.current, contentTone })}/>}
         <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>
         <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/>
-        {sliders.map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
-          min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
-          onChange={setting => update({ ...latest.current, [key]: setting })}/>)}
+        <div onPointerDownCapture={event => {
+          if ((event.target as Element).matches('input[type=range]')) { remember(); rangeEdit.current = true }
+        }} onPointerUpCapture={() => { rangeEdit.current = false }} onPointerCancelCapture={() => { rangeEdit.current = false }}>
+          {sliders.map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
+            min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
+            onChange={setting => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>)}
+        </div>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
     </Glass>
