@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.local
+*.jks
+*.keystore
+*.p12
+*.b64

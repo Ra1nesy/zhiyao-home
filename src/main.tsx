@@ -10,6 +10,7 @@ import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './se
 import type { SettingPage } from './settings'
 import { glassStyle, useImage, useViewportRatio, useWallpaperInk, WallpaperEditor, WallpaperImage } from './wallpaper'
 import { defaultWallpaper } from './wallpaper-model'
+import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
 import './style.css'
 
 const sections = {
@@ -107,14 +108,31 @@ function Dragon() {
 function PhotoPreview({ entry, onClose, onStep, total }: { entry: Entry; onClose: () => void; onStep: (delta: number) => void; total: number }) {
   const url = useImage(entry.image)
   const filename = entry.image instanceof File ? entry.image.name : entry.title
+  const [original, setOriginal] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  async function saveOriginal() {
+    if (!entry.image || saving) return
+    setSaveError('')
+    setSaving(true)
+    try { await saveLocalFile(filename, entry.image.type, entry.image) }
+    catch { setSaveError('保存失败，请重试。') }
+    finally { setSaving(false) }
+  }
   return <Modal title={entry.title} onClose={onClose} wide>
-    <div className="preview-image">{url && <img src={url} alt={entry.title}/>}</div>
+    <div className={original ? "preview-image original-size" : "preview-image"}>{url && <img src={url} alt={entry.title}/>}</div>
     {entry.detail && <p className="entry-text">{entry.detail}</p>}
     <div className="preview-tools">
       {total > 1 && <><button className="icon-button" aria-label="上一张" onClick={() => onStep(-1)}><ChevronLeft/></button><button className="icon-button" aria-label="下一张" onClick={() => onStep(1)}><ChevronRight/></button></>}
-      {url && <a className="button secondary" href={url} target="_blank" rel="noreferrer">打开原图</a>}
-      {url && <a className="button secondary" href={url} download={filename}><Download size={16}/> 下载原图</a>}
+      {url && (android
+        ? <button className="button secondary" aria-pressed={original} onClick={() => setOriginal(value => !value)}>{original ? '适应屏幕' : '打开原图'}</button>
+        : <a className="button secondary" href={url} target="_blank" rel="noreferrer">打开原图</a>)}
+      {url && (android
+        ? <button className="button secondary" onClick={() => void saveOriginal()} disabled={saving}><Download size={16}/> 下载原图</button>
+        : <a className="button secondary" href={url} download={filename}><Download size={16}/> 下载原图</a>)}
     </div>
+    {saveError && <p className="error" role="alert">{saveError}</p>}
   </Modal>
 }
 
@@ -177,6 +195,7 @@ function RecordCard({ entry, onEdit, onRemove, onFavorite, onView }: { entry: En
 function App() {
   const [page, setPage] = useState(initialPage)
   const currentPage = useRef(page)
+  const [haptics, setHaptics] = useState(() => preference('zhiyao-haptics', 'on') !== 'off')
   const main = useRef<HTMLElement>(null)
   const lens = useRef<HTMLSpanElement>(null)
   const pageMotion = useRef<Animation | undefined>(undefined)
@@ -247,6 +266,37 @@ function App() {
     return () => window.removeEventListener('hashchange', change)
   }, [])
   useEffect(() => {
+    if (!android) return
+    let disposed = false
+    const listener = addAndroidBackListener(({ canGoBack }) => {
+      if (disposed) return
+      const dialog = document.querySelector('dialog[open]')
+      if (dialog) {
+        dialog.dispatchEvent(new Event('cancel', { cancelable: true, bubbles: true }))
+        return
+      }
+      const current = currentPage.current
+      if (current === 'home') void minimizeApp().catch(() => {})
+      else if (canGoBack) history.back()
+      else location.replace(settingPages.includes(current as SettingPage) ? '#me' : '#home')
+    })
+    return () => {
+      disposed = true
+      void listener.then(handle => handle.remove()).catch(() => {})
+    }
+  }, [])
+  useEffect(() => {
+    if (!android) return
+    try { localStorage.setItem('zhiyao-haptics', haptics ? 'on' : 'off') } catch { /* Session-only preference. */ }
+    if (!haptics) return
+    const feedback = (event: MouseEvent) => {
+      const control = (event.target as Element | null)?.closest('a[href],button,input[type="checkbox"],input[type="radio"]')
+      if (event.isTrusted && control && !control.matches(':disabled,[aria-label="原生触觉反馈"]')) tapHaptic()
+    }
+    document.addEventListener('click', feedback)
+    return () => document.removeEventListener('click', feedback)
+  }, [haptics])
+  useEffect(() => {
     const apply = () => {
       document.documentElement.dataset.motion = advancedMotion ? 'on' : 'off'
       if (!motionEnabled()) {
@@ -262,12 +312,16 @@ function App() {
   }, [advancedMotion])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'black' : 'white') : theme }
+    const apply = () => {
+      const effective = theme === 'system' ? (media.matches ? 'black' : 'white') : theme
+      document.documentElement.dataset.theme = effective
+      setDarkSystemBars(showWallpaper ? ink === 'light' : ['dark', 'black'].includes(effective))
+    }
     apply()
     media.addEventListener('change', apply)
     try { localStorage.setItem('zhiyao-theme', theme) } catch { /* Session-only preference. */ }
     return () => media.removeEventListener('change', apply)
-  }, [theme])
+  }, [theme, showWallpaper, ink])
   useEffect(() => {
     try { localStorage.setItem('zhiyao-dragon', dragon ? 'show' : 'hide') } catch { /* Session-only preference. */ }
   }, [dragon])
@@ -291,7 +345,7 @@ function App() {
   async function perform(action: () => Promise<unknown>, success: string) {
     if (working) return
     setWorking(true)
-    try { await action(); setNotice(success) }
+    try { if (await action() !== false) setNotice(success) }
     catch (error) { setNotice('操作失败：' + message(error)) }
     finally { setWorking(false) }
   }
@@ -304,7 +358,7 @@ function App() {
   const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
   const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
 
-  return <div className="shell" data-period={period} data-wallpaper-ink={showWallpaper ? ink : undefined} style={glassStyle(wallpaper)}>
+  return <div className="shell" data-platform={android ? 'android' : undefined} data-period={period} data-wallpaper-ink={showWallpaper ? ink : undefined} style={glassStyle(wallpaper)}>
     {showWallpaper && <WallpaperImage value={wallpaper} url={wallpaperUrl} ink={ink}/>}
     <header className="mast"><a className="brand" href="#home"><Flower2/> 知遥的小屋</a><a href="#me" aria-label="个人设置"><Settings size={20}/></a></header>
     <nav className="dock" data-active={active} aria-label="小屋导航"><span ref={lens} className="dock-lens" aria-hidden="true"/>{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={20} strokeWidth={active === key ? 2.1 : 1.65}/>{title}</a>)}</nav>
@@ -350,7 +404,10 @@ function App() {
           setWallpaper(value)
           setNotice('外观已保存')
         }}/> : <p role="status">正在读取外观设置…</p>)}
-        {page === 'interaction' && <label className="setting-row settings-control">高级动效<input className="switch" type="checkbox" role="switch" checked={advancedMotion} onChange={event => setAdvancedMotion(event.target.checked)}/></label>}
+        {page === 'interaction' && <>
+          <label className="setting-row settings-control">高级动效<input className="switch" type="checkbox" role="switch" checked={advancedMotion} onChange={event => setAdvancedMotion(event.target.checked)}/></label>
+          {android && <label className="setting-row settings-control">原生触觉反馈<input className="switch" type="checkbox" role="switch" aria-label="原生触觉反馈" checked={haptics} onChange={event => setHaptics(event.target.checked)}/></label>}
+        </>}
         {page === 'companion' && <label className="setting-row settings-control">显示小龙伙伴<input className="switch" type="checkbox" role="switch" checked={dragon} onChange={event => setDragon(event.target.checked)}/></label>}
         {page === 'storage' && <StorageEstimate/>}
         {page === 'privacy' && <div className="settings-detail">
@@ -358,7 +415,7 @@ function App() {
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.2</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
+        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.3</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <div className="page-heading" data-room={page}><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
           {page !== 'role' && pageEntries.length > 0 && <div className="toolbar">
@@ -382,12 +439,7 @@ function App() {
             <article className="feature rose"><span className="feature-icon"><Download size={24}/></span><h3>导出备份</h3><p>下载包含原图、文字和壁纸设置的 JSON 文件。请将文件存放在安全的位置。</p><button className="button primary" disabled={!ready || working} onClick={() => perform(async () => {
               const [records, appearance] = await Promise.all([list(), getWallpaper()])
               const raw = await exportBackup(records, appearance ?? defaultWallpaper)
-              const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
-              const link = document.createElement('a')
-              link.href = url
-              link.download = '知遥的小屋-' + new Date().toISOString().slice(0, 10) + '.json'
-              link.click()
-              setTimeout(() => URL.revokeObjectURL(url), 1000)
+              return saveLocalFile('知遥的小屋-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', raw)
             }, '备份文件已生成')}><Download size={17}/> 导出 JSON</button></article>
             <article className="feature lavender"><span className="feature-icon"><Upload size={24}/></span><h3>导入备份</h3><p>将备份合并到当前浏览器。编号相同的记录会更新为备份中的版本。</p><button className="button secondary" disabled={!ready || working} onClick={() => importInput.current?.click()}><Upload size={17}/> 选择备份文件</button>
               <input hidden type="file" accept=".json,application/json" ref={importInput} onChange={event => {

@@ -1,0 +1,111 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'debug 测试包或 release 正式签名包'
+        type: choice
+        options: [debug, release]
+        default: debug
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BUILD_KIND: ${{ inputs.build || 'debug' }}
+      NATIVE_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Validate build selection
+        run: |
+          if [[ "$BUILD_KIND" == release && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::正式包只能从 main 构建"
+            exit 1
+          fi
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0'
+      - name: Tests and bundled web assets
+        run: |
+          npm ci
+          npm test
+          npm run android:sync
+      - name: Build test APK
+        if: env.BUILD_KIND == 'debug'
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug -PzhiyaoVersionCode="$NATIVE_VERSION_CODE"
+      - name: Build and verify signed production APK
+        if: env.BUILD_KIND == 'release'
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          for name in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD EXPECTED_CERT_SHA256; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::缺少仓库签名配置 $name"
+              exit 1
+            fi
+          done
+          umask 077
+          export ANDROID_KEYSTORE_PATH
+          ANDROID_KEYSTORE_PATH="$(mktemp "$RUNNER_TEMP/zhiyao-keystore.XXXXXX")"
+          trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          unset ANDROID_KEYSTORE_B64
+          ./gradlew --no-daemon :app:assembleRelease -PzhiyaoVersionCode="$NATIVE_VERSION_CODE"
+          APK=app/build/outputs/apk/release/app-release.apk
+          REPORT="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK")"
+          ACTUAL="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' <<< "$REPORT")"
+          if [[ "$ACTUAL" != "${EXPECTED_CERT_SHA256,,}" ]]; then
+            echo "::error::签名证书与固定指纹不符"
+            exit 1
+          fi
+      - name: Verify packaged offline assets and prepare download
+        run: |
+          APK="android/app/build/outputs/apk/$BUILD_KIND/app-$BUILD_KIND.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          unzip -p "$APK" assets/public/index.html | grep -F 'Content-Security-Policy'
+          unzip -p "$APK" assets/public/resource-version.json | grep -F '"channel":"bundled"'
+          unzip -p "$APK" assets/capacitor.config.json | node -e '
+            const fs = require("node:fs");
+            const config = JSON.parse(fs.readFileSync(0, "utf8"));
+            if (config.server?.url || config.server?.hostname !== "localhost" || config.server?.androidScheme !== "https") process.exit(1);
+          '
+          mkdir apk-download
+          cp "$APK" "apk-download/zhiyao-home-$BUILD_KIND-$NATIVE_VERSION_CODE.apk"
+          cd apk-download
+          sha256sum ./*.apk > SHA256SUMS.txt
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiyao-home-${{ env.BUILD_KIND }}-${{ env.NATIVE_VERSION_CODE }}
+          path: apk-download/
+          if-no-files-found: error
+          retention-days: 30
