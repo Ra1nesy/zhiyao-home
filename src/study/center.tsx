@@ -122,6 +122,16 @@ function emptyCourse(day: number, period: number): Course {
   return {id:uid(),name:'',teacher:'',location:'',credit:0,color:defaultColor,day,start:period,end:period,startWeek:1,endWeek:16,oe:'all',weeks:[]}
 }
 
+function LiveClock({study, now}: {study:Study;now:Date}) {
+  const [liveNow,setLiveNow]=useState(now)
+  useEffect(()=>{const timer=setInterval(()=>setLiveNow(new Date()),1000);return ()=>clearInterval(timer)},[])
+  const clock=classClock(study,liveNow)
+  return <div className="study-live glass"><span><Clock3 size={17}/> {clock.current?'距下课':clock.next?'距上课':'今日课程'}</span>
+      <strong>{clock.seconds===undefined?(clock.status.type==='off'?'休息':clock.courses.length?'已结束':'无课'):remaining(clock.seconds)}</strong>
+      <small>{[clock.current&&'正在上课 · '+clock.current.name,clock.next&&'下一节 · '+clock.next.name].filter(Boolean).join('　')||clock.status.label}</small>
+    </div>
+}
+
 function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
   const currentWeek=teachingWeek(study.term.start,now)
   const [selected,setSelected]=useState<number>()
@@ -133,9 +143,6 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
   const [deleteError,setDeleteError]=useState('')
   const [savingDelete,setSavingDelete]=useState(false)
   const swipe=useRef<{x:number;y:number}|null>(null)
-  const [liveNow,setLiveNow]=useState(now)
-  useEffect(()=>{const timer=setInterval(()=>setLiveNow(new Date()),1000);return ()=>clearInterval(timer)},[])
-  const clock=classClock(study,liveNow)
   const start=weekStart(study.term.start,week)
   const rows=study.term.periods.map((period,i)=>({period,i})).filter(({period})=>!period.hidden)
   const columns=weekdays.map((label,i)=>{
@@ -146,10 +153,7 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
   const updateWeek=(value:number)=>setSelected(Math.max(1,Math.min(40,value)))
   return <>
     <PageHeading title="学习中心" description={study.term.name || '周课表'} action={<button className="button secondary" onClick={()=>setEdit(emptyCourse(1,rows[0]?.i??0))}><Plus size={17}/> 课程</button>}/>
-    <div className="study-live glass"><span><Clock3 size={17}/> {clock.current?'距下课':clock.next?'距上课':'今日课程'}</span>
-      <strong>{clock.seconds===undefined?(clock.status.type==='off'?'休息':clock.courses.length?'已结束':'无课'):remaining(clock.seconds)}</strong>
-      <small>{[clock.current&&'正在上课 · '+clock.current.name,clock.next&&'下一节 · '+clock.next.name].filter(Boolean).join('　')||clock.status.label}</small>
-    </div>
+    <LiveClock study={study} now={now}/>
     <div className="study-week">
       <button className="icon-button" aria-label="上一教学周" disabled={week<=1} onClick={()=>updateWeek(week-1)}><ChevronLeft/></button>
       <label>教学周<select value={Math.min(40,week)} onChange={e=>updateWeek(+e.target.value)}>{Array.from({length:40},(_,i)=><option key={i} value={i+1}>第 {i+1} 周</option>)}</select></label>

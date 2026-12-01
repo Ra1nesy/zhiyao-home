@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, GraduationCap, Camera, CheckSquare, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { BookHeart, GraduationCap, Camera, CheckSquare, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Plus, Search, Shirt, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { exportBackup, getStudy, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveStudy, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, liftDialog, motionEnabled, settleDialog } from './motion'
@@ -22,6 +22,9 @@ import './study/study.css'
 import { StudyCenter, studyRoutes } from './study/center'
 import type { StudyRoute } from './study/center'
 import { HomeWidgets } from './home-widgets'
+import { Mascot } from './mascot'
+import type { MascotState } from './mascot'
+import { classClock } from './study/calendar'
 import { emptyStudy } from './study/model'
 import type { Study } from './study/model'
 
@@ -119,18 +122,6 @@ function Modal({ children, title, onClose, wide = false }: { children: ReactNode
       {children}
     </div>
   </Glass>
-}
-
-function Dragon() {
-  const [greeting, setGreeting] = useState(0)
-  const greetings = ['今天也要开心呀！', '呼噜～我在这里陪你。', '把今天的好事写下来吧！']
-  return <div className="dragon-corner">
-    <span className="dragon-message" aria-live="polite">{greetings[greeting]}</span>
-    <button className="dragon-button" aria-label="摸摸小龙" onClick={() => setGreeting(value => (value + 1) % greetings.length)}>
-      <span className="dragon-sparkle">✧</span>
-      <span className="dragon-pose" key={greeting}><span className="dragon-art" aria-hidden="true"><i className="tail"/><i className="wing left"/><i className="wing right"/><i className="dragon-body"/><i className="foot left"/><i className="foot right"/><i className="horn left"/><i className="horn right"/><i className="dragon-head"><i className="eye left"/><i className="eye right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></i></span></span>
-    </button>
-  </div>
 }
 
 function PhotoPreview({ entry, onClose, onStep, total }: { entry: Entry; onClose: () => void; onStep: (delta: number) => void; total: number }) {
@@ -254,6 +245,7 @@ function App() {
   const [working, setWorking] = useState(false)
   const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
   const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
+  const [mascotMotion, setMascotMotion] = useLocalPreference('zhiyao-mascot-motion', () => preference('zhiyao-mascot-motion','on'))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
   const [wallpaper, setWallpaper] = useState(defaultWallpaper)
   const [draft, setDraft] = useState<Wallpaper>()
@@ -458,6 +450,10 @@ function App() {
   const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'study', title: '学习', icon: GraduationCap }, { key: 'photo', title: '相册', icon: Camera }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
   const active = editingWallpaper ? 'home' : isRootPage(page) ? page : 'me'
   const hour = now.getHours()
+  const mascotState: MascotState = hour >= 22 || hour < 6 ? 'sleeping'
+    : classClock(study,now).current ? 'studying'
+    : study.todos.length && study.todos.every(todo=>todo.done) ? 'happy'
+    : !advancedMotion || mascotMotion === 'off' ? 'idle' : now.getMinutes()%2 ? 'blinking' : 'breathing'
   const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
   const filtered = Boolean(search.trim() || category || favorite)
   const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
@@ -510,7 +506,7 @@ function App() {
       <main className="main" id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh(true).catch(error => setStorageError(message(error)))}>重试</button></div>}
         {previewHome && <div className="home-content" data-layout={layout} data-placement={placement}>
-          <HomeWidgets study={study} entries={entries} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Dragon/> : undefined}
+          <HomeWidgets study={study} entries={entries} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} /> : undefined}
             showGreeting={greeting === 'show'} readOnly={editingWallpaper} onJournal={() => setEditor({kind:'memory'})} onPhoto={setPreview}/>
         </div>}
         {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy}/> : <p role="status">正在读取学习数据…</p>)}
@@ -538,7 +534,10 @@ function App() {
           <SwitchRow label="轻量渲染" checked={lite === 'on'} onChange={enabled => setLite(enabled ? 'on' : 'off')}/>
           {android && <SwitchRow label="原生触觉反馈" checked={haptics} onChange={setHaptics}/>}
         </>}
-        {page === 'companion' && <SwitchRow label="显示小龙伙伴" checked={dragon} onChange={setDragon}/>}
+        {page === 'companion' && <>
+          <SwitchRow label="显示小龙伙伴" checked={dragon} onChange={setDragon}/>
+          <SwitchRow label="小龙动画" checked={mascotMotion === 'on'} onChange={enabled=>setMascotMotion(enabled?'on':'off')}/>
+        </>}
         {page === 'storage' && <StorageEstimate/>}
         {page === 'privacy' && <div className="settings-detail">
           <p>照片、壁纸原图和记录存放在当前站点的 IndexedDB。昵称、主题及动效偏好保存在同一浏览器的本地存储。</p>

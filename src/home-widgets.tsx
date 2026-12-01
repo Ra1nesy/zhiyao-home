@@ -149,7 +149,7 @@ export function HomeWidgets({study, entries, nickname, mascot, showGreeting, rea
       press.current={x:event.clientX,y:event.clientY}
       hold.current=window.setTimeout(()=>{suppress.current=true;startEdit()},520)
     }} onPointerMove={event=>{if(Math.hypot(event.clientX-press.current.x,event.clientY-press.current.y)>9)clearTimeout(hold.current)}}
-    onPointerUp={()=>clearTimeout(hold.current)} onPointerCancel={()=>clearTimeout(hold.current)} onPointerLeave={()=>clearTimeout(hold.current)}
+    onPointerUp={()=>{clearTimeout(hold.current);setTimeout(()=>{suppress.current=false},0)}} onPointerCancel={()=>clearTimeout(hold.current)} onPointerLeave={()=>clearTimeout(hold.current)}
     onContextMenu={event=>{if(!readOnly)event.preventDefault()}}
     onClickCapture={event=>{if(suppress.current){event.preventDefault();event.stopPropagation();suppress.current=false}}}>
       {displayed.map((widget,index)=><Glass as="section" className={'home-widget widget-'+widget.id} data-wide={widget.wide}
