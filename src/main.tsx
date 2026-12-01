@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, Camera, CheckSquare, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
-import { exportBackup, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveWallpaper, supportsImage } from './data'
+import { BookHeart, GraduationCap, Camera, CheckSquare, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { exportBackup, getStudy, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveStudy, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, liftDialog, motionEnabled, settleDialog } from './motion'
 import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
@@ -18,6 +18,11 @@ import { closePicture, PhotoStage } from './photo-stage'
 import { dayKey, journalDay } from './journal'
 import './tokens.css'
 import './style.css'
+import './study/study.css'
+import { StudyCenter, studyRoutes } from './study/center'
+import type { StudyRoute } from './study/center'
+import { emptyStudy } from './study/model'
+import type { Study } from './study/model'
 
 const sections = {
   photo: { title: '写真相册', description: '收藏每一张心动的瞬间', icon: Camera, color: 'rose', action: '上传写真' },
@@ -26,7 +31,9 @@ const sections = {
   wardrobe: { title: '穿搭衣柜', description: '收集衣物与搭配灵感', icon: Shirt, color: 'sage', action: '记录穿搭' },
   memory: { title: '记忆手账', description: '把值得记住的日子写下来', icon: BookHeart, color: 'rose', action: '写一篇手账' },
 }
-type Page = 'home' | 'me' | Kind | SettingPage
+type Page = 'home' | 'me' | Kind | SettingPage | StudyRoute
+const studyPages = ['study', ...Object.keys(studyRoutes)]
+const isStudyPage = (page: Page): page is StudyRoute => studyPages.includes(page)
 const keys = Object.keys(sections) as Kind[]
 const roomOrder: Kind[] = ['photo', 'memory', 'role', 'face', 'wardrobe']
 const themes = [
@@ -54,10 +61,10 @@ function useLocalPreference<T extends string>(key: string, initial: () => T) {
 
 const defaultNickname = '阿轩'
 const isGallery = (kind: Page) => kind === 'photo' || kind === 'face'
-const isRootPage = (page: Page) => page === 'home' || page === 'photo' || page === 'memory' || page === 'me'
+const isRootPage = (page: Page) => page === 'home' || page === 'study' || page === 'photo' || page === 'memory' || page === 'me'
 const initialPage = (): Page => {
   const hash = location.hash.slice(1)
-  return [...keys, ...settingPages, 'me'].includes(hash) ? hash as Page : 'home'
+  return [...keys, ...settingPages, ...studyPages, 'me'].includes(hash) ? hash as Page : 'home'
 }
 function preference(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
@@ -220,6 +227,14 @@ function App() {
   const homeScroll = useRef(0)
   const [advancedMotion, setAdvancedMotion] = useState(() => preference('zhiyao-motion', 'on') !== 'off')
   const [entries, setEntries] = useState<Entry[]>([])
+  const [study, setStudy] = useState(emptyStudy)
+  const studySaving = useRef(false)
+  async function commitStudy(value: Study) {
+    if (studySaving.current) throw new Error('学习数据正在保存，请稍后重试')
+    studySaving.current = true
+    try { await saveStudy(value); setStudy(value) }
+    finally { studySaving.current = false }
+  }
   const [ready, setReady] = useState(false)
   const [storageError, setStorageError] = useState('')
   const [notice, setNotice] = useState('')
@@ -282,9 +297,9 @@ function App() {
   }, [])
   const importInput = useRef<HTMLInputElement>(null)
   async function refresh(includeAppearance = false) {
-    const [records, appearance] = await Promise.all([list(), includeAppearance ? getWallpaper() : undefined])
+    const [records, appearance, learning] = await Promise.all([list(), includeAppearance ? getWallpaper() : undefined, includeAppearance ? getStudy() : undefined])
     setEntries(records)
-    if (includeAppearance) setWallpaper(appearance ?? defaultWallpaper)
+    if (includeAppearance) { setWallpaper(appearance ?? defaultWallpaper); setStudy(learning ?? emptyStudy()) }
     setReady(true)
     setStorageError('')
   }
@@ -338,7 +353,7 @@ function App() {
       else if (current === 'home' && restoreButton.current) restoreButton.current.click()
       else if (current === 'home') void minimizeApp().catch(() => {})
       else if (canGoBack) history.back()
-      else location.replace(settingPages.includes(current as SettingPage) ? '#me' : '#home')
+      else location.replace(isStudyPage(current) && current !== 'study' ? '#study' : settingPages.includes(current as SettingPage) ? '#me' : '#home')
     })
     return () => {
       disposed = true
@@ -409,7 +424,7 @@ function App() {
     catch (error) { setNotice('操作失败：' + message(error)) }
     finally { setWorking(false) }
   }
-  const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'photo', title: '相册', icon: Camera }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
+  const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'study', title: '学习', icon: GraduationCap }, { key: 'photo', title: '相册', icon: Camera }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
   const active = editingWallpaper ? 'home' : isRootPage(page) ? page : 'me'
   const hour = now.getHours()
   const period = hour < 5 || hour >= 20 ? '夜深了' : hour < 11 ? '早上好' : hour < 16 ? '午安' : '傍晚好'
@@ -486,6 +501,7 @@ function App() {
             </div>
           </div>
         </div>}
+        {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy}/> : <p role="status">正在读取学习数据…</p>)}
         {page === 'me' && <><PageHeading title="设置"/><SettingsIndex summaries={summaries}/></>}
         {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
         {page === 'home-layout' && <div className="settings-detail">
@@ -549,8 +565,8 @@ function App() {
           <PageHeading title="备份与恢复" back="#me" room="backup" description="备份照片、档案及壁纸"/>
           <div className="backup-grid">
             <article className="feature rose"><span className="feature-icon"><Download size={24}/></span><h3>导出备份</h3><p>下载包含原图、文字和壁纸设置的 JSON 文件。请将文件存放在安全的位置。</p><button className="button primary" disabled={!ready || working} onClick={() => perform(async () => {
-              const [records, appearance] = await Promise.all([list(), getWallpaper()])
-              const raw = await exportBackup(records, appearance ?? defaultWallpaper)
+              const [records, appearance, learning] = await Promise.all([list(), getWallpaper(), getStudy()])
+              const raw = await exportBackup(records, appearance ?? defaultWallpaper, learning ?? emptyStudy())
               return saveLocalFile('知遥的小屋-' + new Date().toISOString().slice(0, 10) + '.json', 'application/json', raw)
             }, '备份文件已生成')}><Download size={17}/> 导出 JSON</button></article>
             <article className="feature lavender"><span className="feature-icon"><Upload size={24}/></span><h3>导入备份</h3><p>将备份合并到当前浏览器。编号相同的记录会更新为备份中的版本。</p><button className="button secondary" disabled={!ready || working} onClick={() => importInput.current?.click()}><Upload size={17}/> 选择备份文件</button>
@@ -579,7 +595,7 @@ function App() {
       <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setDeleting(undefined)}>取消</button><button className="button danger" disabled={working} onClick={() => perform(async () => { await removeMany(deleting.map(entry => entry.id)); await refresh(); setDeleting(undefined); setSelection(undefined) }, '已删除')}>删除</button></div>
     </Modal>}
     {pendingBackup && <Modal title="导入备份？" onClose={() => { if (!working) setPendingBackup(undefined) }}>
-      <p>备份包含 {pendingBackup.entries.length} 条记录。编号相同的记录将以备份内容为准。{pendingBackup.wallpaper && ' 此备份也会恢复壁纸和玻璃设置。'}</p>
+      <p>备份包含 {pendingBackup.entries.length} 条记录。编号相同的记录将以备份内容为准。{pendingBackup.wallpaper && ' 此备份也会恢复壁纸和玻璃设置。'}{pendingBackup.study && ' 此备份会替换当前学习数据。'}</p>
       <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await restoreBackup(pendingBackup); await refresh(true); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>
     </Modal>}
   </div>

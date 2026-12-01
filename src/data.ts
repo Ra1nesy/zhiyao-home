@@ -1,3 +1,5 @@
+import { parseStudy } from './study/import.ts'
+import type { Study } from './study/model.ts'
 import { validDay } from './journal.ts'
 import { wallpaperOptions } from './wallpaper-model.ts'
 import type { Wallpaper } from './wallpaper-model.ts'
@@ -31,13 +33,14 @@ export const roles: Entry[] = [
 let connection: Promise<IDBDatabase> | undefined
 function open() {
   connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('zhiyao-home', 2)
+    const request = indexedDB.open('zhiyao-home', 3)
     request.onupgradeneeded = event => {
       if (event.oldVersion < 1) {
         const store = request.result.createObjectStore('entries', { keyPath: 'id' })
         roles.forEach(role => store.put(role))
       }
-      request.result.createObjectStore('appearance')
+      if (event.oldVersion < 2) request.result.createObjectStore('appearance')
+      if (event.oldVersion < 3) request.result.createObjectStore('study')
     }
     request.onsuccess = () => {
       const database = request.result
@@ -86,12 +89,17 @@ export async function save(entries: Entry[]) {
 export const getWallpaper = () => transact('readonly', store => store.get('wallpaper') as IDBRequest<Wallpaper | undefined>, ['appearance'])
 export const saveWallpaper = (wallpaper: Wallpaper) => transact('readwrite', store => store.put(wallpaper, 'wallpaper'), ['appearance'])
 
-export async function restoreBackup({ entries, wallpaper }: Backup) {
-  if (wallpaper === undefined) return save(entries)
+export const getStudy = () => transact('readonly', store => store.get('current') as IDBRequest<Study | undefined>, ['study'])
+export const saveStudy = (study: Study) => transact('readwrite', store => store.put(study, 'current'), ['study'])
+
+export async function restoreBackup({ entries, wallpaper, study }: Backup) {
+  if (wallpaper === undefined && study === undefined) return save(entries)
   await transact('readwrite', (store, transaction) => {
     for (const entry of entries) store.put(entry)
-    return transaction.objectStore('appearance').put(wallpaper, 'wallpaper')
-  }, ['entries', 'appearance'])
+    if (wallpaper !== undefined) transaction.objectStore('appearance').put(wallpaper, 'wallpaper')
+    if (study !== undefined) transaction.objectStore('study').put(study, 'current')
+    return store.count()
+  }, ['entries', 'appearance', 'study'])
 }
 
 async function encodeImage(image?: Blob) {
@@ -111,20 +119,21 @@ function decodeImage(value: unknown) {
   return new Blob([Uint8Array.from(atob(parts[1]), character => character.charCodeAt(0))], { type: parts[0].slice(5) })
 }
 
-type Backup = { entries: Entry[]; wallpaper?: Wallpaper }
+type Backup = { entries: Entry[]; wallpaper?: Wallpaper; study?: Study }
 
-export async function exportBackup(entries: Entry[], wallpaper?: Wallpaper) {
+export async function exportBackup(entries: Entry[], wallpaper?: Wallpaper, study?: Study) {
   const records = await Promise.all(entries.map(async ({ image, ...entry }) => ({ ...entry, image: await encodeImage(image) })))
   const appearance = wallpaper && { ...wallpaper, image: await encodeImage(wallpaper.image) }
-  return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), records, wallpaper: appearance })
+  return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), records, wallpaper: appearance, study })
 }
 
 export function readFullBackup(raw: string): Backup {
   const backup = JSON.parse(raw)
   const entries = readRecords(backup)
-  if (backup.wallpaper === undefined) return { entries }
+  const study = backup.study === undefined ? undefined : parseStudy(backup.study)
+  if (backup.wallpaper === undefined) return { entries, study }
   if (!backup.wallpaper || typeof backup.wallpaper !== 'object' || Array.isArray(backup.wallpaper)) throw new Error('壁纸备份无效')
-  return { entries, wallpaper: { ...wallpaperOptions(backup.wallpaper), image: decodeImage(backup.wallpaper.image) } }
+  return { entries, study, wallpaper: { ...wallpaperOptions(backup.wallpaper), image: decodeImage(backup.wallpaper.image) } }
 }
 
 export const readBackup = (raw: string): Entry[] => readFullBackup(raw).entries

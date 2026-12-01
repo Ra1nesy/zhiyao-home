@@ -1,0 +1,473 @@
+import { useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { BookOpen, CalendarDays, ChevronLeft, ChevronRight, Clock3, Download, FileText, ListTodo, Plus, Settings2, Timer, X } from 'lucide-react'
+import { Glass, PageHeading } from '../appearance-ui'
+import { dayKey, validDay } from '../journal'
+import { liftDialog } from '../motion'
+import { saveLocalFile } from '../platform'
+import { classClock, compareTodos, conflicts, coursesFor, courseWeeks, dayStatus, daysBetween, localDay, plusDays, statistics, teachingWeek, weekSpec, weekStart } from './calendar'
+import { exportStudy, importStudy, parseStudy, siteUrl } from './import'
+import { defaultColor, weekdays } from './model'
+import type { Course, Period, Study, Term } from './model'
+
+export const studyRoutes = {
+  'study-todos':'待办', 'study-memos':'备忘录', 'study-dates':'重要日期', 'study-calendar':'日历与假期',
+  'study-term':'学期与节次', 'study-data':'课表导入导出', 'study-stats':'课时与学分', 'study-sites':'常用网站',
+} as const
+export type StudyRoute = 'study' | keyof typeof studyRoutes
+const linkIcons = [ListTodo,FileText,Timer,CalendarDays,Settings2,Download,Clock3,BookOpen]
+const uid = () => crypto.randomUUID()
+const shortDay = (date: Date) => `${date.getMonth()+1}/${date.getDate()}`
+const priority = ['普通','重要','紧急']
+const dateKinds = {exam:'考试',hw:'作业',other:'其他'}
+export function remaining(seconds: number) {
+  const pad = (value: number) => String(value).padStart(2,'0')
+  return `${pad(Math.floor(seconds/3600))}:${pad(Math.floor(seconds/60)%60)}:${pad(seconds%60)}`
+}
+
+function Panel({title, close, children}: {title:string;close:()=>void;children:ReactNode}) {
+  const ref=useRef<HTMLDialogElement>(null)
+  const label=useId()
+  useEffect(()=>{
+    if (!ref.current) return
+    ref.current.showModal()
+    const action=liftDialog(ref.current)
+    return ()=>action?.cancel()
+  },[])
+  return <Glass as="dialog" className="study-panel" ref={ref} aria-labelledby={label}
+    onCancel={e=>{e.preventDefault();close()}} onClick={e=>{if(e.target===ref.current) close()}}>
+    <div className="dialog-body"><div className="dialog-head"><h2 id={label}>{title}</h2><button className="icon-button" aria-label="关闭" onClick={close}><X size={19}/></button></div>
+      {children}
+    </div>
+  </Glass>
+}
+
+type Change = (data:Study)=>Promise<void>
+function CourseForm({course,study,save,close}: {course:Course;study:Study;save:Change;close:()=>void}) {
+  const [mode,setMode]=useState(course.weeks.length?'specific':'range')
+  const [error,setError]=useState('')
+  const [pending,setPending]=useState(false)
+  const [review,setReview]=useState<Course>()
+  const matches=review?conflicts(review,study.courses):[]
+  const [editorDay,setEditorDay]=useState(course.day)
+  const [editorStart,setEditorStart]=useState(course.start)
+  const [editorEnd,setEditorEnd]=useState(course.end)
+  const mates=study.courses.filter(other=>other.id!==course.id && other.day===editorDay &&
+    other.start<=Math.max(editorStart,editorEnd) && other.end>=Math.min(editorStart,editorEnd))
+  async function submit(next: Course) {
+    if(pending) return
+    setPending(true)
+    try { await save({...study,courses:[...study.courses.filter(item=>item.id!==next.id),next]});close() }
+    catch(e) {setError(String(e))}
+    finally {setPending(false)}
+  }
+  function collect(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form=new FormData(e.currentTarget)
+    const val=(key:string)=>String(form.get(key)??'').trim()
+    const min=Math.min(editorStart,editorEnd),max=Math.max(editorStart,editorEnd)
+    const weeks=mode==='specific'?weekSpec(val('weeks')):[]
+    if (mode==='specific'&&!weeks.length) {setError('请填写至少一个有效周次');return}
+    if (!val('name')) {setError('请输入课程名称');return}
+    const startWeek=weeks[0]??Math.min(+val('first'),+val('last'))
+    const endWeek=weeks.at(-1)??Math.max(+val('first'),+val('last'))
+    const next:Course={...course,name:val('name'),teacher:val('teacher'),location:val('location'),credit:+val('credit'),
+      start:min,end:max,day:editorDay,color:val('color'),startWeek,endWeek,weeks,oe:mode==='range'?val('parity') as Course['oe']:'all'}
+    if (conflicts(next,study.courses).length) setReview(next)
+    else void submit(next)
+  }
+  return <form onSubmit={collect} className="study-form">
+    <label>课程名称<input name="name" required maxLength={100} defaultValue={course.name}/></label>
+    <div className="study-form-pair"><label>教师<input name="teacher" defaultValue={course.teacher}/></label><label>教室<input name="location" defaultValue={course.location}/></label></div>
+    <div className="study-form-pair"><label>学分<input name="credit" type="number" min="0" step=".1" required defaultValue={course.credit}/></label><label>课程颜色<input name="color" type="color" defaultValue={course.color}/></label></div>
+    <label>星期<select value={editorDay} onChange={e=>setEditorDay(+e.target.value)}>{weekdays.map((day,i)=><option key={day} value={i+1}>{day}</option>)}</select></label>
+    <div className="study-form-pair">{[['开始节次',editorStart,setEditorStart],['结束节次',editorEnd,setEditorEnd]].map(([label,value,change])=><label key={String(label)}>{String(label)}
+      <select value={Number(value)} onChange={e=>(change as (value:number)=>void)(+e.target.value)}>{study.term.periods.map((period,i)=><option key={i} value={i}>{period.name} · {period.start}</option>)}</select>
+    </label>)}</div>
+    <label>周次模式<select value={mode} onChange={e=>setMode(e.target.value)}><option value="range">连续范围或单双周</option><option value="specific">指定周次</option></select></label>
+    {mode==='range'?<><div className="study-form-pair"><label>起始周<input type="number" name="first" min="1" max="40" required defaultValue={course.startWeek}/></label><label>结束周<input type="number" name="last" min="1" max="40" required defaultValue={course.endWeek}/></label></div>
+      <label>单双周<select name="parity" defaultValue={course.oe}><option value="all">每周</option><option value="odd">单周</option><option value="even">双周</option></select></label></>
+      :<label>指定周次<input name="weeks" placeholder="1–4、7、9（用 1-4 表示区间）" defaultValue={course.weeks.join('、')}/></label>}
+    {mates.length>0&&<p className="study-sub">同节次：{mates.map(item=>item.name).join('、')}</p>}
+    {error&&<p role="alert">{error}</p>}
+    {review&&<div className="study-warning" role="alert">与 {matches.map(item=>item.name).join('、')} 冲突。
+      <button type="button" className="button secondary" disabled={pending} onClick={()=>setReview(undefined)}>继续编辑</button>
+      <button type="button" className="button primary" disabled={pending} onClick={()=>void submit(review)}>仍然保存</button></div>}
+    {!review&&<button className="button primary" disabled={pending}>保存课程</button>}
+  </form>
+}
+
+function CourseButton({course, clash, open, edit}: {course:Course;clash:boolean;open:()=>void;edit:()=>void}) {
+  const timer=useRef<number|undefined>(undefined)
+  const origin=useRef({x:0,y:0})
+  const held=useRef(false)
+  const clear=()=>clearTimeout(timer.current)
+  useEffect(()=>clear,[])
+  return <button type="button" className="study-course" data-clash={clash} aria-label={course.name+(clash?'，课程冲突':'')}
+    style={{borderInlineStartColor:course.color}} onPointerDown={e=>{
+      if(e.button!==0) return
+      held.current=false
+      origin.current={x:e.clientX,y:e.clientY}
+      timer.current=window.setTimeout(()=>{held.current=true;edit()},490)
+    }}
+    onPointerMove={e=>{if(Math.hypot(e.clientX-origin.current.x,e.clientY-origin.current.y)>9)clear()}}
+    onPointerUp={clear} onPointerCancel={clear} onPointerLeave={clear}
+    onContextMenu={e=>e.preventDefault()}
+    onClick={()=>{if(!held.current)open();held.current=false}}>
+    <strong>{course.name}</strong>{course.location&&<small>{course.location}</small>}{clash&&<small className="study-clash">冲突</small>}
+  </button>
+}
+
+function emptyCourse(day: number, period: number): Course {
+  return {id:uid(),name:'',teacher:'',location:'',credit:0,color:defaultColor,day,start:period,end:period,startWeek:1,endWeek:16,oe:'all',weeks:[]}
+}
+
+function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
+  const currentWeek=teachingWeek(study.term.start,now)
+  const [selected,setSelected]=useState<number>()
+  const week=selected??Math.min(40,Math.max(1,currentWeek))
+  const [detail,setDetail]=useState<Course>()
+  const [edit,setEdit]=useState<Course>()
+  const [date,setDate]=useState<Date>()
+  const [deleteCourse,setDeleteCourse]=useState<Course>()
+  const [deleteError,setDeleteError]=useState('')
+  const [savingDelete,setSavingDelete]=useState(false)
+  const swipe=useRef<{x:number;y:number}|null>(null)
+  const [liveNow,setLiveNow]=useState(now)
+  useEffect(()=>{const timer=setInterval(()=>setLiveNow(new Date()),1000);return ()=>clearInterval(timer)},[])
+  const clock=classClock(study,liveNow)
+  const start=weekStart(study.term.start,week)
+  const rows=study.term.periods.map((period,i)=>({period,i})).filter(({period})=>!period.hidden)
+  const columns=weekdays.map((label,i)=>{
+    const date=start?plusDays(start,i):undefined
+    const status=date?dayStatus(study,date):{day:i+1,type:'normal',label:''}
+    return {label,date,status,list:coursesFor(study,status.day,week)}
+  })
+  const updateWeek=(value:number)=>setSelected(Math.max(1,Math.min(40,value)))
+  return <>
+    <PageHeading title="学习中心" description={study.term.name || '周课表'} action={<button className="button secondary" onClick={()=>setEdit(emptyCourse(1,rows[0]?.i??0))}><Plus size={17}/> 课程</button>}/>
+    <div className="study-live glass"><span><Clock3 size={17}/> {clock.current?'距下课':clock.next?'距上课':'今日课程'}</span>
+      <strong>{clock.seconds===undefined?(clock.status.type==='off'?'休息':clock.courses.length?'已结束':'无课'):remaining(clock.seconds)}</strong>
+      <small>{[clock.current&&'正在上课 · '+clock.current.name,clock.next&&'下一节 · '+clock.next.name].filter(Boolean).join('　')||clock.status.label}</small>
+    </div>
+    <div className="study-week">
+      <button className="icon-button" aria-label="上一教学周" disabled={week<=1} onClick={()=>updateWeek(week-1)}><ChevronLeft/></button>
+      <label>教学周<select value={Math.min(40,week)} onChange={e=>updateWeek(+e.target.value)}>{Array.from({length:40},(_,i)=><option key={i} value={i+1}>第 {i+1} 周</option>)}</select></label>
+      <button className="icon-button" aria-label="下一教学周" disabled={week>=40} onClick={()=>updateWeek(week+1)}><ChevronRight/></button>
+      <button className="button secondary" onClick={()=>updateWeek(currentWeek)}>当前周</button>
+    </div>
+    <div className="study-grid" onTouchStart={e=>{const point=e.touches[0];swipe.current=e.touches.length===1?{x:point.clientX,y:point.clientY}:null}}
+      onTouchCancel={()=>{swipe.current=null}}
+      onTouchEnd={e=>{
+        const first=swipe.current,point=e.changedTouches[0];swipe.current=null
+        if(first&&point&&Math.abs(point.clientX-first.x)>=42&&Math.abs(point.clientX-first.x)>Math.abs(point.clientY-first.y)*1.3) updateWeek(week+(point.clientX<first.x?1:-1))
+      }}>
+      <span className="study-grid-corner">节次</span>
+      {columns.map(({label,date:day,status})=><button className="study-day" key={label} disabled={!day} onClick={()=>setDate(day)}>
+        <b>{label}</b>{day&&<small>{shortDay(day)}</small>}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
+      </button>)}
+      {rows.map(({period,i})=><div className="study-grid-row" key={i}>
+        <div className="study-period"><b>{period.name}</b><small>{period.start}<br/>{period.end}</small></div>
+        {columns.map(({label,status,list},column)=>{
+          const active=list.filter(course=>course.start<=i&&course.end>=i)
+          return <div className="study-slot" data-off={status.type==='off'} key={label}>
+            {active.length?active.map(course=><CourseButton key={course.id} course={course} clash={active.length>1}
+              open={()=>setDetail(course)} edit={()=>setEdit(course)}/>)
+              :status.day!==0&&<button className="study-slot-add" aria-label={`添加${label}${period.name}课程`} onClick={()=>setEdit(emptyCourse(status.day||column+1,i))}>＋</button>}
+          </div>
+        })}
+      </div>)}
+    </div>
+    {!study.term.start&&<a className="study-start-link" href="#study-term">设置学期开始日期以显示日历与调休</a>}
+    <nav className="study-links" aria-label="学习工具">{Object.entries(studyRoutes).map(([route,label],i)=>{const Icon=linkIcons[i];return <a href={'#'+route} key={route}><Icon size={18}/>{label}</a>})}</nav>
+    {detail&&<Panel title={detail.name} close={()=>setDetail(undefined)}>
+      <dl className="study-details"><dt>教师</dt><dd>{detail.teacher||'未填写'}</dd><dt>教室</dt><dd>{detail.location||'未填写'}</dd>
+        <dt>学分</dt><dd>{detail.credit}</dd><dt>时间</dt><dd>{weekdays[detail.day-1]} {study.term.periods[detail.start].start}–{study.term.periods[detail.end].end}</dd>
+        <dt>周次</dt><dd>{courseWeeks(detail).join('、')||'无适用周次'}</dd></dl>
+      {!!conflicts(detail,study.courses).length&&<p className="study-warning">课程冲突：{conflicts(detail,study.courses).map(course=>course.name).join('、')}</p>}
+      <div className="study-actions"><button className="button primary" onClick={()=>{setEdit(detail);setDetail(undefined)}}>编辑课程</button>
+        <button className="button secondary" onClick={()=>{setEdit(emptyCourse(detail.day,detail.start));setDetail(undefined)}}>添加同节次课程</button>
+        <button className="button secondary" onClick={()=>{setDeleteCourse(detail);setDetail(undefined)}}>删除课程</button></div>
+    </Panel>}
+    {edit&&<Panel title={study.courses.some(course=>course.id===edit.id)?'编辑课程':'添加课程'} close={()=>setEdit(undefined)}><CourseForm course={edit} study={study} save={save} close={()=>setEdit(undefined)}/></Panel>}
+    {deleteCourse&&<Panel title="删除课程？" close={()=>{if(!savingDelete)setDeleteCourse(undefined)}}>
+      <p>{deleteCourse.name}</p>{deleteError&&<p role="alert">{deleteError}</p>}
+      <button className="button primary" disabled={savingDelete} onClick={async()=>{
+        setSavingDelete(true)
+        try {await save({...study,courses:study.courses.filter(course=>course.id!==deleteCourse.id)});setDeleteCourse(undefined)}
+        catch(e){setDeleteError(String(e))}
+        finally{setSavingDelete(false)}
+      }}>确认删除</button>
+    </Panel>}
+    {date&&<Panel title={dayKey(date)} close={()=>setDate(undefined)}><DayList study={study} date={date}/><a className="button secondary" href={'#study-calendar'} onClick={()=>sessionStorage.setItem('zhiyao-study-day',dayKey(date))}>管理节假日与调休</a></Panel>}
+  </>
+}
+
+function DayList({study,date}: {study:Study;date:Date}) {
+  const status=dayStatus(study,date)
+  const classes=coursesFor(study,status.day,teachingWeek(study.term.start,date))
+  return <div className="study-list">
+    {status.label&&<p className="study-sub">{status.label}</p>}
+    {classes.length?classes.map(course=><div className="study-row" key={course.id}><span>{course.name}</span><small>{study.term.periods[course.start].start} · {course.location}</small></div>):<p className="study-sub">当天没有课程</p>}
+  </div>
+}
+
+function TermForm({study,save}: {study:Study;save:Change}) {
+  const [term,setTerm]=useState<Term>(study.term)
+  const [notice,setNotice]=useState('')
+  const [busy,setBusy]=useState(false)
+  const change=(index:number,patch:Partial<Period>)=>setTerm({...term,periods:term.periods.map((p,i)=>i===index?{...p,...patch}:p)})
+  return <form className="study-form study-surface" onSubmit={async e=>{
+    e.preventDefault();setBusy(true)
+    try {await save(parseStudy({...study,term}));setNotice('学期与节次已保存')}
+    catch(e){setNotice(e instanceof Error?e.message:String(e))}
+    finally {setBusy(false)}
+  }}>
+    <label>学期名称<input value={term.name} onChange={e=>setTerm({...term,name:e.target.value})}/></label>
+    <label>学校名称<input value={term.school} onChange={e=>setTerm({...term,school:e.target.value})}/></label>
+    <label>学期开始日期<input type="date" value={term.start} onChange={e=>setTerm({...term,start:e.target.value})}/></label>
+    <p className="study-sub">以开始日期所在周的周一为第 1 周。隐藏节次仅影响周表显示。</p>
+    <h2>每日节次</h2>
+    {term.periods.map((period,index)=><fieldset className="study-period-form" key={index}>
+      <legend>第 {index+1} 行</legend>
+      <label>名称<input required value={period.name} onChange={e=>change(index,{name:e.target.value})}/></label>
+      <div className="study-form-pair"><label>上课<input required aria-label={`第 ${index+1} 行上课`} type="time" value={period.start} onChange={e=>change(index,{start:e.target.value})}/></label>
+        <label>下课<input required aria-label={`第 ${index+1} 行下课`} type="time" value={period.end} onChange={e=>change(index,{end:e.target.value})}/></label></div>
+      <label className="study-check"><input type="checkbox" checked={!period.hidden} onChange={e=>change(index,{hidden:!e.target.checked})}/>显示在周表</label>
+    </fieldset>)}
+    <div className="study-actions">
+      <button type="button" className="button secondary" disabled={term.periods.length>=24||term.periods.at(-1)!.end>='23:59'} onClick={()=>{
+        const last=term.periods.at(-1)!.end
+        setTerm({...term,periods:[...term.periods,{name:`第 ${term.periods.length+1} 节`,start:last,end:'23:59'}]})
+      }}>添加节次</button>
+      <button type="button" className="button secondary" disabled={term.periods.length<=1||study.courses.some(course=>course.end>=term.periods.length-1)}
+        onClick={()=>setTerm({...term,periods:term.periods.slice(0,-1)})}>移除末节</button>
+      <button className="button primary" disabled={busy}>保存学期</button>
+    </div>
+    {notice&&<p role="status">{notice}</p>}
+  </form>
+}
+
+type ListKey='todos'|'memos'|'countdowns'|'sites'
+type ListItem=Study[ListKey][number]
+function StudyList({study, type, now, save}: {study:Study;type:ListKey;now:Date;save:Change}) {
+  const [formItem,setFormItem]=useState<ListItem|'new'>()
+  const [deleting,setDeleting]=useState<ListItem>()
+  const [notice,setNotice]=useState('')
+  const [busy,setBusy]=useState(false)
+  const titles={todos:'待办',memos:'备忘',countdowns:'重要日期',sites:'网站'}
+  const title=titles[type]
+  const items:ListItem[]=type==='todos'?[...study.todos].sort(compareTodos):type==='memos'?[...study.memos].sort((a,b)=>b.t-a.t):
+    type==='countdowns'?[...study.countdowns].sort((a,b)=>a.date.localeCompare(b.date)):study.sites
+  const item=formItem&&formItem!=='new'?formItem:undefined
+  async function update(items:ListItem[]) {
+    setBusy(true)
+    setNotice('')
+    try {await save({...study,[type]:items});return true}
+    catch(e){setNotice(String(e));return false}
+    finally {setBusy(false)}
+  }
+  function write(e:FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form=new FormData(e.currentTarget)
+    const text=(key:string)=>String(form.get(key)??'').trim()
+    const id=item?.id??uid()
+    let record:ListItem
+    if(type==='todos') {
+      if(!text('title')) {setNotice('请输入待办事项');return}
+      record={id,text:text('title'),done:item&&'done'in item?item.done:false,t:item&&'t'in item?item.t:Date.now(),pri:+text('pri'),due:text('date'),top:form.has('top')}
+    } else if(type==='memos') {
+      if(!text('title')&&!text('body')) {setNotice('请输入备忘标题或正文');return}
+      record={id,title:text('title')||'无标题',body:text('body'),t:Date.now()}
+    } else if(type==='countdowns') {
+      if(!text('title')||!validDay(text('date'))) {setNotice('请填写名称和有效日期');return}
+      record={id,name:text('title'),date:text('date'),kind:text('kind') as 'exam'|'hw'|'other'}
+    } else {
+      const url=siteUrl(text('url'))
+      if(!url) {setNotice('请输入有效的 HTTP 或 HTTPS 网址');return}
+      record={id,name:text('title')||url,url}
+    }
+    void update([...items.filter(entry=>entry.id!==id),record]).then(ok=>{if(ok)setFormItem(undefined)})
+  }
+  const show=(entry:ListItem|'new')=>{setNotice('');setFormItem(entry)}
+  return <>
+    <button className="button primary" onClick={()=>show('new')}><Plus size={17}/> 添加{title}</button>
+    <div className="study-list">
+      {items.length?items.map(entry=>{
+        const name='text'in entry?entry.text:'title'in entry?entry.title:entry.name
+        const difference='date'in entry?daysBetween(now,localDay(entry.date)):undefined
+        return <article key={entry.id} className="study-surface study-item">
+          {'done'in entry&&<label className="study-check"><input aria-label={`完成 ${name}`} type="checkbox" checked={entry.done} disabled={busy}
+            onChange={()=>void update(items.map(other=>other.id===entry.id?{...entry,done:!entry.done}:other))}/></label>}
+          <div>
+            <h3 className={'done'in entry&&entry.done?'study-done':undefined}>{name}</h3>
+            {'due'in entry&&<small>{[entry.top?'置顶':'',priority[entry.pri],entry.due].filter(Boolean).join(' · ')}</small>}
+            {'body'in entry&&<p className="entry-text">{entry.body}</p>}
+            {'kind'in entry&&<small>{dateKinds[entry.kind]} · {entry.date} · {difference===0?'今天':difference!>0?`还有 ${difference} 天`:`已过 ${Math.abs(difference!)} 天`}</small>}
+            {'url'in entry&&<a href={entry.url} target="_blank" rel="noopener noreferrer" className="study-start-link">{entry.url}</a>}
+          </div>
+          <div className="study-actions"><button className="button secondary" onClick={()=>show(entry)}>编辑</button><button className="button secondary" onClick={()=>{setNotice('');setDeleting(entry)}}>删除</button></div>
+        </article>
+      }):<p className="study-sub">还没有{title}</p>}
+    </div>
+    {notice&&!formItem&&!deleting&&<p role="alert">{notice}</p>}
+    {formItem&&<Panel title={(item?'编辑':'添加')+title} close={()=>{if(!busy)setFormItem(undefined)}}>
+      <form className="study-form" onSubmit={write}>
+        <label>{type==='todos'?'事项':'标题'}<input name="title" required={type==='todos'||type==='countdowns'} defaultValue={item?('text'in item?item.text:'title'in item?item.title:item.name):''}/></label>
+        {type==='todos'&&<>
+          <label>优先级<select name="pri" defaultValue={item&&'pri'in item?item.pri:0}>{priority.map((label,i)=><option key={label} value={i}>{label}</option>)}</select></label>
+          <label>截止日期<input name="date" type="date" defaultValue={item&&'due'in item?item.due:''}/></label>
+          <label className="study-check"><input type="checkbox" name="top" defaultChecked={item&&'top'in item?item.top:false}/>置顶待办</label>
+        </>}
+        {type==='memos'&&<label>正文<textarea name="body" rows={5} defaultValue={item&&'body'in item?item.body:''}/></label>}
+        {type==='countdowns'&&<><label>日期<input name="date" type="date" required defaultValue={item&&'date'in item?item.date:dayKey(now)}/></label>
+          <label>类型<select name="kind" defaultValue={item&&'kind'in item?item.kind:'exam'}>{Object.entries(dateKinds).map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label></>}
+        {type==='sites'&&<label>网址<input name="url" inputMode="url" required defaultValue={item&&'url'in item?item.url:''}/></label>}
+        {notice&&<p role="alert">{notice}</p>}
+        <button className="button primary" disabled={busy}>保存</button>
+      </form>
+    </Panel>}
+    {deleting&&<Panel title={`删除${title}？`} close={()=>{if(!busy)setDeleting(undefined)}}>
+      {notice&&<p role="alert">{notice}</p>}
+      <button className="button primary" disabled={busy} onClick={()=>void update(items.filter(entry=>entry.id!==deleting.id)).then(ok=>{if(ok)setDeleting(undefined)})}>确认删除</button>
+    </Panel>}
+  </>
+}
+
+function Calendar({study,now,save}: {study:Study;now:Date;save:Change}) {
+  const [active,setActive]=useState(()=>{
+    try {const stored=sessionStorage.getItem('zhiyao-study-day');sessionStorage.removeItem('zhiyao-study-day');return stored&&validDay(stored)?stored:dayKey(now)}
+    catch{return dayKey(now)}
+  })
+  const [month,setMonth]=useState(()=>{const d=localDay(active);return new Date(d.getFullYear(),d.getMonth(),1)})
+  const [notice,setNotice]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [holiday,setHoliday]=useState<Study['holidays'][number]|'new'>()
+  const [type,setType]=useState<'off'|'work'>('off')
+  const start=plusDays(month,-((month.getDay()+6)%7))
+  const count=(month.getDay()+6)%7+new Date(month.getFullYear(),month.getMonth()+1,0).getDate()
+  const calendar=Array.from({length:count>35?42:35},(_,i)=>plusDays(start,i))
+  const work=study.workdays.find(entry=>entry.date===active)
+  const event=holiday&&holiday!=='new'?holiday:undefined
+  async function apply(next:Study, success:string) {
+    setNotice('');setBusy(true)
+    try{await save(next);setNotice(success);return true}
+    catch(e){setNotice(String(e));return false}
+    finally{setBusy(false)}
+  }
+  return <>
+    <div className="study-surface study-month">
+      <div className="study-week"><button className="icon-button" aria-label="上一月" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ChevronLeft/></button>
+        <strong>{month.getFullYear()} 年 {month.getMonth()+1} 月</strong><button className="icon-button" aria-label="下一月" onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ChevronRight/></button>
+        <button className="button secondary" onClick={()=>{setActive(dayKey(now));setMonth(new Date(now.getFullYear(),now.getMonth(),1))}}>今天</button></div>
+      <div className="study-calendar">{weekdays.map(name=><small key={name}>{name}</small>)}{calendar.map(date=>{
+        const key=dayKey(date),status=dayStatus(study,date)
+        return <button className="calendar-day" key={key} aria-pressed={active===key} aria-label={key+(status.label?' '+status.label:'')}
+          data-outside={date.getMonth()!==month.getMonth()} onClick={()=>setActive(key)}>
+          {date.getDate()}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
+        </button>
+      })}</div>
+    </div>
+    <section className="study-surface study-date-info"><h2>{active}</h2><DayList study={study} date={localDay(active)}/>
+      <form className="study-form" key={active} onSubmit={e=>{
+        e.preventDefault()
+        const form=new FormData(e.currentTarget)
+        const asDay=Number(form.get('asDay'))||null
+        void apply({...study,workdays:[...study.workdays.filter(item=>item.date!==active),{date:active,asDay,note:String(form.get('note')||'调休补课')}]},'调休已保存')
+      }}>
+        <div className="study-form-pair"><label>补哪一天<select name="asDay" defaultValue={work?.asDay??0}><option value={0}>当天照常</option>{weekdays.map((day,i)=><option value={i+1} key={day}>{day}</option>)}</select></label>
+          <label>调休备注<input name="note" defaultValue={work?.note??''}/></label></div>
+        <div className="study-actions"><button className="button secondary" disabled={busy}>保存调休</button>
+          {work&&<button type="button" className="button secondary" disabled={busy} onClick={()=>void apply({...study,workdays:study.workdays.filter(entry=>entry.date!==active)},'调休已移除')}>移除调休</button>}</div>
+      </form>
+    </section>
+    <div className="study-week"><button className="button secondary" onClick={()=>setType('off')} aria-pressed={type==='off'}>假期记录</button>
+      <button className="button secondary" onClick={()=>setType('work')} aria-pressed={type==='work'}>调休记录</button>
+      <button className="button primary" onClick={()=>{setNotice('');setHoliday('new')}}>添加假期</button></div>
+    <div className="study-list">{type==='off'?study.holidays.map(entry=><div className="study-row study-surface" key={entry.id}>
+      <div><b>{entry.name}</b><small>{entry.start} 至 {entry.end}</small></div><button className="button secondary" onClick={()=>{setNotice('');setHoliday(entry)}}>编辑</button></div>)
+      :study.workdays.map(entry=><div className="study-row study-surface" key={entry.date}><div><b>{entry.date}</b><small>{entry.note} · {entry.asDay?weekdays[entry.asDay-1]:'照常'}</small></div>
+        <button className="button secondary" onClick={()=>{setActive(entry.date);const d=localDay(entry.date);setMonth(new Date(d.getFullYear(),d.getMonth(),1))}}>定位</button></div>)}</div>
+    {notice&&!holiday&&<p role="status">{notice}</p>}
+    {holiday&&<Panel title={event?'编辑假期':'添加假期'} close={()=>{if(!busy)setHoliday(undefined)}}>
+      <form className="study-form" onSubmit={async e=>{
+        e.preventDefault()
+        const data=new FormData(e.currentTarget)
+        const name=String(data.get('name')).trim(),start=String(data.get('start')),end=String(data.get('end')||start)
+        if(!name||!validDay(start)||!validDay(end)) {setNotice('请输入名称和有效日期');return}
+        const value={id:event?.id??uid(),name,start:start<=end?start:end,end:start<=end?end:start}
+        if(await apply({...study,holidays:[...study.holidays.filter(item=>item.id!==value.id),value]},'假期已保存')) setHoliday(undefined)
+      }}>
+        <label>假期名称<input name="name" required defaultValue={event?.name}/></label>
+        <label>开始<input type="date" name="start" required defaultValue={event?.start??active}/></label>
+        <label>结束<input type="date" name="end" defaultValue={event?.end??active}/></label>
+        {notice&&<p role="status">{notice}</p>}
+        <div className="study-actions"><button className="button primary" disabled={busy}>保存假期</button>
+          {event&&<button type="button" className="button secondary" disabled={busy} onClick={async()=>{
+            if(await apply({...study,holidays:study.holidays.filter(item=>item.id!==event.id)},'假期已移除'))setHoliday(undefined)
+          }}>删除假期</button>}</div>
+      </form>
+    </Panel>}
+  </>
+}
+
+function DataTools({study,save}: {study:Study;save:Change}) {
+  const [raw,setRaw]=useState('')
+  const [notice,setNotice]=useState('')
+  const [candidate,setCandidate]=useState<ReturnType<typeof importStudy>>()
+  const [clear,setClear]=useState(false)
+  const [busy,setBusy]=useState(false)
+  const picker=useRef<HTMLInputElement>(null)
+  async function commit(next:Study) {
+    setBusy(true)
+    try{await save(next);setCandidate(undefined);setClear(false);setRaw('');setNotice('学习数据已保存')}
+    catch(e){setNotice(String(e))}
+    finally{setBusy(false)}
+  }
+  return <div className="study-surface study-form">
+    <p className="study-sub">读取旧课表导出的 JSON、课程数组或课程文本。JSON 替换学习数据，文本追加课程。</p>
+    <div className="study-actions">
+      <button className="button secondary" onClick={()=>picker.current?.click()}>选择课表文件</button>
+      <button className="button secondary" onClick={async()=>{
+        try{if(await saveLocalFile('知遥-课表.json','application/json',exportStudy(study)))setNotice('已导出课表')}
+        catch(e){setNotice(String(e))}
+      }}>导出课表 JSON</button>
+      <input hidden ref={picker} type="file" accept=".json,.txt,application/json,text/plain" onChange={async e=>{
+        const input=e.currentTarget,file=input.files?.[0];input.value=''
+        if(file)try{setRaw(await file.text());setNotice('已读取文件，请核对后导入')}catch(e){setNotice(String(e))}
+      }}/>
+    </div>
+    <label>课表内容<textarea rows={7} value={raw} onChange={e=>setRaw(e.target.value)} placeholder="粘贴旧应用导出的 JSON 或课程文本"/></label>
+    <div className="study-actions">
+      <button className="button primary" onClick={()=>{try{setNotice('');setCandidate(importStudy(raw,study))}catch(e){setNotice(String(e))}}}>预览导入</button>
+      <button className="button secondary" disabled={!study.courses.length} onClick={()=>{setNotice('');setClear(true)}}>清空课程</button>
+    </div>
+    {notice&&!candidate&&!clear&&<p role="status">{notice}</p>}
+    {candidate&&<Panel title="确认导入课表" close={()=>{if(!busy)setCandidate(undefined)}}>
+      <p>导入后有 {candidate.study.courses.length} 门课程、{candidate.study.todos.length} 条待办、{candidate.study.memos.length} 条备忘。{candidate.note}</p>
+      {notice&&<p role="alert">{notice}</p>}
+      <button className="button primary" disabled={busy} onClick={()=>void commit(candidate.study)}>确认导入</button>
+    </Panel>}
+    {clear&&<Panel title="清空全部课程？" close={()=>{if(!busy)setClear(false)}}>
+      {notice&&<p role="alert">{notice}</p>}
+      <button className="button danger" disabled={busy} onClick={()=>void commit({...study,courses:[]})}>确认清空</button>
+    </Panel>}
+  </div>
+}
+
+export function StudyCenter({route,study,now,save}: {route:StudyRoute;study:Study;now:Date;save:Change}) {
+  if(route==='study')return <Timetable study={study} now={now} save={save}/>
+  const key=({'study-todos':'todos','study-memos':'memos','study-dates':'countdowns','study-sites':'sites'} as const)[route as 'study-todos'|'study-memos'|'study-dates'|'study-sites']
+  const totals=route==='study-stats'?statistics(study):undefined
+  return <>
+    <PageHeading title={studyRoutes[route]} back="#study"/>
+    {key&&<StudyList key={key} study={study} type={key} now={now} save={save}/>}
+    {route==='study-term'&&<TermForm study={study} save={save}/>}
+    {route==='study-calendar'&&<Calendar study={study} now={now} save={save}/>}
+    {route==='study-data'&&<DataTools study={study} save={save}/>}
+    {totals&&<div className="study-surface study-list">
+      <p>{study.courses.length} 门课 · {totals.sessions} 节 · {(totals.minutes/45).toFixed(1)} 学时 · {Number(totals.credit.toFixed(2))} 学分</p>
+      {study.courses.map(course=><div className="study-row" key={course.id}><b>{course.name}</b><small>{courseWeeks(course).length} 周 · {course.credit} 学分</small></div>)}
+    </div>}
+  </>
+}
