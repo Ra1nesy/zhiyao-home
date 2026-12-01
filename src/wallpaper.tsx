@@ -186,7 +186,7 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
       }}
       onPointerMove={move}
       onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>}
-    <Glass as="section" className="wallpaper-sheet" aria-busy={busy} aria-label="壁纸编辑器">
+    <Glass as="section" layer="sheet" className="wallpaper-sheet" aria-busy={busy} aria-label="壁纸编辑器">
       <header className="sheet-heading">
         <button className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
         <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(open => !open) }}>

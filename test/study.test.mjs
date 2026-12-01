@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { teachingWeek, weekStart, courseWeeks, conflicts, classClock, weekSpec, daysBetween, statistics } from '../src/study/calendar.ts'
 import { emptyStudy } from '../src/study/model.ts'
+import { timetableBlocks } from '../src/study/timetable-layout.ts'
 import { exportStudy, importStudy } from '../src/study/import.ts'
 
 const local = (date,time='00:00:00')=>new Date(date+'T'+time)
@@ -46,4 +47,14 @@ test('兼容原 JSON、双 key、纯文本，并能够往返新格式',()=>{
   assert.deepEqual(text.courses[1].weeks,[1,3,8])
   assert.equal(text.courses[2].oe,'even')
   assert.throws(()=>importStudy('{"courses":{}}',v1))
+})
+
+test('课表连跨节次只生成一个色块，重叠课程各占一列，跳过隐藏节次',()=>{
+  const blocks=timetableBlocks([
+    course({id:'span',start:0,end:3}),course({id:'parallel',start:2,end:2}),
+    course({id:'hidden',start:1,end:1}),course({id:'later',start:4,end:4}),
+  ],[0,2,3,4])
+  assert.deepEqual(blocks.map(({course,first,last,lane,lanes})=>[course.id,first,last,lane,lanes]),[
+    ['span',0,2,0,2],['parallel',1,1,1,2],['later',3,3,0,1],
+  ])
 })

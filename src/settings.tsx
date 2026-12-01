@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react'
 import { Glass } from './appearance-ui'
 import { studyRoutes } from './study/center'
 import type { Study } from './study/model'
-import { Archive, CalendarDays, ChevronRight, Clock3, Download, GraduationCap, Database, Dog, House, Image, Info, Palette, Shield, Sparkles, UserRound } from 'lucide-react'
+import { Archive, CalendarDays, ChevronRight, Clock3, Download, GraduationCap, Database, Dog, House, Image, Info, Palette, Shield, Sparkles } from 'lucide-react'
 
 const groups = [
   [
-    { id: 'profile', title: '个人资料与昵称', icon: UserRound },
     { id: 'appearance', title: '外观与主题', icon: Palette },
     { id: 'home-layout', title: '首页布局', icon: House },
     { id: 'wallpaper', title: '壁纸与玻璃材质', icon: Image },
@@ -21,9 +20,9 @@ const groups = [
   [{ id: 'version', title: '版本信息', icon: Info }, { id: 'about', title: '关于小屋', icon: Info }],
 ] as const
 
-export type SettingPage = typeof groups[number][number]['id']
-export const settingPages = groups.flatMap(group => group.map(item => item.id))
-export const settingTitle = (page: SettingPage) => groups.flatMap(group => [...group]).find(item => item.id === page)?.title
+export type SettingPage = 'profile' | typeof groups[number][number]['id']
+export const settingPages: SettingPage[] = ['profile', ...groups.flatMap(group => group.map(item => item.id))]
+export const settingTitle = (page: SettingPage) => page === 'profile' ? '个人资料与昵称' : groups.flatMap(group => [...group]).find(item => item.id === page)?.title
 
 const academic = [
   { id: 'study-term', icon: GraduationCap },
@@ -35,7 +34,7 @@ const academic = [
 export function SettingsIndex({ summaries, study }: { summaries: Partial<Record<SettingPage, string>>; study: Study }) {
   const [advanced, setAdvanced] = useState(() => sessionStorage.getItem('zhiyao-learning-advanced') === 'open')
   function group(index: number, heading: string) {
-    return <section className="settings-section"><h2>{heading}</h2><Glass as="div" className="settings-group">
+    return <section className="settings-section"><h2>{heading}</h2><Glass as="div" layer="group" className="settings-group">
       {groups[index].map(({ id, title, icon: Icon }) => <a href={'#' + id} key={id}>
         <Icon size={19}/><span>{title}</span>{summaries[id] && <small>{summaries[id]}</small>}<ChevronRight size={16}/>
       </a>)}
@@ -43,8 +42,11 @@ export function SettingsIndex({ summaries, study }: { summaries: Partial<Record<
   }
   const academicSummaries = [study.term.name || '当前学期', study.term.periods.length + ' 节']
   return <div className="settings-index">
-    {group(0, '个人与个性化')}
-    <section className="settings-section"><h2>学习设置</h2><Glass as="div" className="settings-group">
+    <Glass as="a" className="settings-profile" href="#profile">
+      <div><strong>个人资料</strong><small>昵称 · {summaries.profile}</small></div><ChevronRight size={18}/>
+    </Glass>
+    {group(0, '个性化')}
+    <section className="settings-section"><h2>学习设置</h2><Glass as="div" layer="group" className="settings-group">
       {academic.map(({ id, icon: Icon }, index) => <a key={id} href={'#' + id}><Icon size={19}/><span>{studyRoutes[id]}</span>
         {academicSummaries[index] && <small>{academicSummaries[index]}</small>}<ChevronRight size={16}/>
       </a>)}

@@ -1,11 +1,11 @@
 import { createElement, useEffect, useId, useRef, useState } from 'react'
 import type { ComponentPropsWithRef, CSSProperties, PointerEvent, ReactNode } from 'react'
-import { Check, ChevronDown, ChevronLeft, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, Plus, RotateCcw, X } from 'lucide-react'
 import { liftDialog, motionEnabled, settleDialog } from './motion'
 
-type SurfaceTag = 'a' | 'div' | 'dialog' | 'nav' | 'section'
-export function Glass<T extends SurfaceTag>({ as, className = '', ...props }: { as: T } & ComponentPropsWithRef<T>) {
-  return createElement(as, { ...props, className: ('glass ' + className).trim() })
+type SurfaceTag = 'a' | 'article' | 'button' | 'div' | 'dialog' | 'nav' | 'section'
+export function Glass<T extends SurfaceTag>({ as, className = '', layer = as === 'dialog' ? 'sheet' : as === 'nav' ? 'float' : 'content', ...props }: { as: T; layer?: 'content' | 'group' | 'float' | 'sheet' } & ComponentPropsWithRef<T>) {
+  return createElement(as, { ...props, 'data-glass-layer': layer, className: ('glass ' + className).trim() })
 }
 
 export function PageHeading({ title, back, room, description, action }: {
@@ -22,11 +22,14 @@ export function PageHeading({ title, back, room, description, action }: {
 
 type Option<T extends string> = { value: T; label: string }
 
-export function Segments<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly Option<T>[]; onChange: (value: T) => void
+export function Segments<T extends string>({ label, value, options, onChange, sliding = false }: {
+  label: string; value: T; options: readonly Option<T>[]; onChange: (value: T) => void; sliding?: boolean
 }) {
   const id = useId()
-  return <fieldset className="segments"><legend>{label}</legend><div>
+  return <fieldset className={'segments' + (sliding ? ' sliding-segments' : '')}>
+    <legend className={sliding ? 'visually-hidden' : undefined}>{label}</legend>
+    <div style={sliding ? { '--segment-count': options.length, '--segment-index': options.findIndex(option => option.value === value) } as CSSProperties : undefined}>
+    {sliding && <span className="segment-lens" aria-hidden="true"/>}
     {options.map(option => <label key={option.value}>
       <input type="radio" name={id} checked={value === option.value} onChange={() => onChange(option.value)}/>
       <span>{option.label}</span>
@@ -132,4 +135,8 @@ export function Modal({ children, title, onClose, wide = false, className = '' }
       {children}
     </div>
   </Glass>
+}
+
+export function JournalAdd({ label, onClick }: { label: string; onClick: () => void }) {
+  return <Glass as="button" type="button" layer="float" className="journal-add icon-button" aria-label={label} onClick={onClick}><Plus size={24}/></Glass>
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
-import { ArrowDown, ArrowUp, ChevronRight, Ellipsis, GraduationCap, GripVertical, ListTodo, RotateCcw, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, RotateCcw, X } from 'lucide-react'
 import { Glass } from './appearance-ui'
 import { dayKey } from './journal'
-import { classClock, compareTodos } from './study/calendar'
+import { classClock, teachingWeek, timeMinutes } from './study/calendar'
 import { remaining } from './study/center'
 import type { Study } from './study/model'
+import type { CSSProperties } from 'react'
 import { useLongPress } from './long-press'
 
 const names = { greeting:'日期与问候', overview:'学习概览', mascot:'小龙伙伴' } as const
@@ -14,9 +15,9 @@ type Widget = { id:WidgetId; wide:boolean }
 const available = Object.entries(names).map(([id,label])=>({id:id as WidgetId,label}))
 const layout = (ids:WidgetId[]): Widget[] => ids.map(id=>({id,wide:id!=='mascot'}))
 const presets = {
-  study: {label:'学习布局',widgets:layout(['greeting','overview','mascot'])},
+  study: {label:'学习布局',widgets:layout(['greeting','mascot','overview'])},
   life: {label:'日常布局',widgets:layout(['greeting','mascot','overview'])},
-  scenic: {label:'壁纸优先布局',widgets:layout(['greeting','overview','mascot'])},
+  scenic: {label:'壁纸优先布局',widgets:layout(['greeting','mascot','overview'])},
 }
 
 function read(): Widget[] {
@@ -57,7 +58,10 @@ export function HomeWidgets({study, now, nickname, mascot, showGreeting, readOnl
   },[readOnly])
   const day=dayKey(now)
   const clock=classClock(study,now)
-  const todayTodos=study.todos.filter(todo=>!todo.done&&todo.due===day).sort(compareTodos)
+  const todayTodos=study.todos.filter(todo=>todo.due===day)
+  const minute=now.getHours()*60+now.getMinutes()+now.getSeconds()/60
+  const finished=clock.courses.filter(course=>timeMinutes(study.term.periods[course.end].end)<=minute).length
+  const week=study.term.start?teachingWeek(study.term.start,now):undefined
   const hour=now.getHours()
   const greeting=hour<5||hour>=20?'夜深了':hour<11?'早上好':hour<16?'午安':'傍晚好'
   const title=(id:WidgetId)=>available.find(option=>option.id===id)?.label??id
@@ -89,36 +93,50 @@ export function HomeWidgets({study, now, nickname, mascot, showGreeting, readOnl
     else if(event.clientY<75)window.scrollBy(0,-12)
   }
   function render(id:WidgetId): ReactNode {
-    if(id==='greeting')return <div className="widget-greeting"><p>{now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · {now.toLocaleDateString('zh-CN',{weekday:'long'})}</p><h1>{greeting}，{nickname}。</h1></div>
+    if(id==='greeting')return <div className="widget-greeting"><p>{now.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} · {now.toLocaleDateString('zh-CN',{weekday:'long'})}</p><h1>{greeting}，{nickname}。</h1><p>{hour<11?'新的一天开始啦。':'今天也辛苦啦。'}</p></div>
     if(id==='mascot')return mascot??<p className="study-sub">小龙已隐藏</p>
     const status=clock.current?'上课中':clock.next?'即将上课':clock.courses.length?'今日课程结束':'今日无课'
     const course=clock.current??clock.next
+    const start=course?study.term.periods[course.start].start:''
+    const end=course?study.term.periods[course.end].end:''
+    const elapsed=clock.current?Math.max(0,minute-timeMinutes(start)):Math.max(0,60-(clock.seconds??0)/60)
+    const duration=clock.current?Math.max(1,timeMinutes(end)-timeMinutes(start)):60
     return <div className="learning-overview">
+      <div className="overview-heading"><span>今日学习</span>{week!==undefined&&week>0&&<span>第{week}周</span>}</div>
       <a className="overview-course" href="#study" data-room="study">
-        <span className="overview-label"><GraduationCap size={17}/> {status}</span>
+        <span className="overview-label">{status}</span>
         <strong>{course?.name??(clock.status.label||'今日课表')}</strong>
-        <span className="overview-meta">{[
-          clock.seconds===undefined?undefined:(clock.current?'距下课 ':'距上课 ')+remaining(clock.seconds),
-          clock.current&&clock.next?'下一节 '+clock.next.name:course?.location,
-          clock.courses.length?'今日 '+clock.courses.length+' 门课':undefined,
-        ].filter(Boolean).join(' · ')}</span>
-        <ChevronRight className="overview-arrow" size={16}/>
+        {course&&<span className="overview-meta">{start} — {end}{course.location?' · '+course.location:''}</span>}
+        {clock.current&&clock.next&&<span className="overview-meta">下一节 · {clock.next.name}</span>}
+        {clock.seconds!==undefined&&<div className="overview-clock">
+          <span>{clock.current?'距离下课':'距离上课'}</span><b>{clock.seconds>=60&&clock.seconds%60===0?clock.seconds/60+' 分钟':remaining(clock.seconds)}</b>
+          <span className="overview-track" aria-hidden="true" style={{'--clock-progress':Math.min(100,elapsed/duration*100)+'%'} as CSSProperties}/>
+        </div>}
       </a>
-      <a className="overview-todos" href="#study-todos"><ListTodo size={17}/><span>今日待办</span>
-        <small>{todayTodos.length?todayTodos.length+' 项 · '+todayTodos[0].text:'暂无到期待办'}</small><ChevronRight size={16}/></a>
+      <div className="overview-stats">
+        <a href="#study"><span>今日课程</span><b>{finished} / {clock.courses.length}</b></a>
+        <a className="overview-todos" href="#study-todos"><span>今日待办</span><b>{todayTodos.filter(todo=>todo.done).length} / {todayTodos.length}</b></a>
+      </div>
     </div>
   }
   const displayed=draft??saved.filter(widget=>(widget.id!=='greeting'||showGreeting)&&(widget.id!=='mascot'||mascot))
   return <div className="home-widgets" data-preset={draft?pendingPreset:preset}>
-    <div className="widget-grid" data-editing={Boolean(draft)} {...hold}>
-      {displayed.map(widget=><Glass as="section" className={'home-widget widget-'+widget.id} data-wide={widget.wide}
-        data-widget-id={widget.id} data-dragging={dragging===widget.id} key={widget.id}>
-        {draft&&<button className="widget-select" aria-pressed={selected===widget.id} onClick={()=>setSelected(widget.id)}>{title(widget.id)}</button>}
-        <div className="widget-body" inert={Boolean(draft)}>{render(widget.id)}</div>
-      </Glass>)}
+    <div className="widget-grid" data-editing={Boolean(draft)}
+      data-paired={!draft && displayed[0]?.id==='greeting' && displayed[0].wide && displayed[1]?.id==='mascot' && !displayed[1].wide} {...hold}>
+      {displayed.map(widget=>{
+        const marker={
+          className:'home-widget widget-'+widget.id,
+          'data-wide':widget.wide, 'data-widget-id':widget.id, 'data-dragging':dragging===widget.id,
+        }
+        const body=<>
+          {draft&&<button className="widget-select" aria-pressed={selected===widget.id} onClick={()=>setSelected(widget.id)}>{title(widget.id)}</button>}
+          <div className="widget-body" inert={Boolean(draft)}>{render(widget.id)}</div>
+        </>
+        return widget.id==='overview'?<Glass as="section" key={widget.id} {...marker}>{body}</Glass>:<section key={widget.id} {...marker}>{body}</section>
+      })}
     </div>
     {!readOnly&&!draft&&<button className="icon-button home-more" aria-label="自定义首页" onClick={startEdit}><Ellipsis size={20}/></button>}
-    {!readOnly&&draft&&<Glass as="section" className="home-edit-panel" aria-label="编辑首页">
+    {!readOnly&&draft&&<Glass as="section" layer="sheet" className="home-edit-panel" aria-label="编辑首页">
       <div className="home-edit-head">
         <button className="button secondary" data-back-dismiss onClick={()=>{setDraft(undefined);setAdding(false)}}>取消</button>
         <strong>编辑首页</strong><button className="button primary" onClick={finish}>完成</button>

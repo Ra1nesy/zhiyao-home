@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { ChevronLeft, ChevronRight, Ellipsis, Plus, Search } from 'lucide-react'
-import { Glass, Modal, PageHeading } from '../appearance-ui'
+import type { CSSProperties, FormEvent } from 'react'
+import { ChevronLeft, ChevronRight, Ellipsis, Info, Plus, Search } from 'lucide-react'
+import { Glass, JournalAdd, Modal, PageHeading } from '../appearance-ui'
 import { useLongPress } from '../long-press'
 import { dayKey, validDay } from '../journal'
 import { saveLocalFile } from '../platform'
+import { timetableBlocks } from './timetable-layout'
 import { compareTodos, conflicts, coursesFor, courseWeeks, dayStatus, daysBetween, localDay, plusDays, statistics, teachingWeek, weekSpec, weekStart } from './calendar'
 import { exportStudy, importStudy, parseStudy, siteUrl } from './import'
 import { defaultColor, weekdays } from './model'
@@ -79,11 +80,11 @@ function CourseForm({course,study,save,close}: {course:Course;study:Study;save:C
   </form>
 }
 
-function CourseButton({course, clash, open, edit}: {course:Course;clash:boolean;open:()=>void;edit:()=>void}) {
+function CourseButton({course, clash, open, edit, style}: {course:Course;clash:boolean;open:()=>void;edit:()=>void;style:CSSProperties}) {
   const hold=useLongPress<HTMLButtonElement>(edit)
   return <button type="button" className="study-course" data-clash={clash} aria-label={course.name+(clash?'，课程冲突':'')}
-    style={{borderInlineStartColor:course.color}} {...hold} onClick={open}>
-    <strong>{course.name}</strong>{course.location&&<small>{course.location}</small>}{clash&&<small className="study-clash">冲突</small>}
+    style={{...style,'--course-color':course.color} as CSSProperties} {...hold} onClick={open}>
+    <strong>{course.name}</strong>{clash&&<small className="study-clash">冲突</small>}
   </button>
 }
 
@@ -97,6 +98,7 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
   const currentWeek=teachingWeek(study.term.start,now)
   const [selected,setSelected]=useState<number|undefined>(()=>Number(sessionStorage.getItem(weekKey))||undefined)
   const week=selected??Math.min(40,Math.max(1,currentWeek))
+  const [help,setHelp]=useState(false)
   const [detail,setDetail]=useState<Course>()
   const [edit,setEdit]=useState<Course>()
   const [date,setDate]=useState<Date>()
@@ -117,36 +119,50 @@ function Timetable({study, now, save}: {study:Study;now:Date;save:Change}) {
     setSelected(target)
   }
   return <>
-    <PageHeading title="学习" description={study.term.name || undefined} action={<button className="button secondary" onClick={()=>setEdit(emptyCourse(1,rows[0]?.i??0))}><Plus size={17}/> 课程</button>}/>
-    <div className="study-week">
+    <PageHeading title="学习" action={<button className="icon-button" aria-label="课表帮助" aria-haspopup="dialog" onClick={()=>setHelp(true)}><Info size={21}/></button>}/>
+    <div className="study-week timetable-week">
       <button className="icon-button" aria-label="上一教学周" disabled={week<=1} onClick={()=>updateWeek(week-1)}><ChevronLeft/></button>
-      <label>教学周<select value={Math.min(40,week)} onChange={e=>updateWeek(+e.target.value)}>{Array.from({length:40},(_,i)=><option key={i} value={i+1}>第 {i+1} 周</option>)}</select></label>
+      <div className="timetable-week-center">
+        <label className="week-select"><span>第{week}教学周</span><select aria-label="教学周" value={week} onChange={e=>updateWeek(+e.target.value)}>
+          {Array.from({length:40},(_,i)=><option key={i} value={i+1}>第 {i+1} 教学周</option>)}</select></label>
+        {start&&<small>{start.toLocaleDateString('zh-CN',{month:'long',day:'numeric'})} — {plusDays(start,6).toLocaleDateString('zh-CN',{month:'long',day:'numeric'})}</small>}
+        {week!==Math.max(1,Math.min(40,currentWeek))&&<button className="current-week" onClick={()=>updateWeek(currentWeek)}>当前周</button>}
+      </div>
       <button className="icon-button" aria-label="下一教学周" disabled={week>=40} onClick={()=>updateWeek(week+1)}><ChevronRight/></button>
-      <button className="button secondary" onClick={()=>updateWeek(currentWeek)}>当前周</button>
     </div>
-    <div className="study-grid" onTouchStart={e=>{const point=e.touches[0];swipe.current=e.touches.length===1?{x:point.clientX,y:point.clientY}:null}}
+    <Glass as="div" className="study-grid" onTouchStart={e=>{const point=e.touches[0];swipe.current=e.touches.length===1?{x:point.clientX,y:point.clientY}:null}}
       onTouchCancel={()=>{swipe.current=null}}
       onTouchEnd={e=>{
         const first=swipe.current,point=e.changedTouches[0];swipe.current=null
         if(first&&point&&Math.abs(point.clientX-first.x)>=42&&Math.abs(point.clientX-first.x)>Math.abs(point.clientY-first.y)*1.3) updateWeek(week+(point.clientX<first.x?1:-1))
       }}>
-      <span className="study-grid-corner">节次</span>
-      {columns.map(({label,date:day,status})=><button className="study-day" key={label} disabled={!day} onClick={()=>setDate(day)}>
-        <b>{label}</b>{day&&<small>{shortDay(day)}</small>}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
-      </button>)}
-      {rows.map(({period,i})=><div className="study-grid-row" key={i}>
-        <div className="study-period"><b>{period.name}</b><small>{period.start}<br/>{period.end}</small></div>
-        {columns.map(({label,status,list},column)=>{
-          const active=list.filter(course=>course.start<=i&&course.end>=i)
-          return <div className="study-slot" data-off={status.type==='off'} key={label}>
-            {active.length?active.map(course=><CourseButton key={course.id} course={course} clash={active.length>1}
-              open={()=>setDetail(course)} edit={()=>setEdit(course)}/>)
-              :status.day!==0&&<button className="study-slot-add" aria-label={`添加${label}${period.name}课程`} onClick={()=>setEdit(emptyCourse(status.day||column+1,i))}>＋</button>}
+      <span className="study-grid-corner visually-hidden">节次</span>
+      <div className="study-period-axis"><span aria-hidden="true"/>{rows.map(({period,i})=><span key={i} title={period.name+' '+period.start+'–'+period.end}>{i+1}</span>)}</div>
+      {columns.map(({label,date:day,status,list},column)=>{
+        const blocks=timetableBlocks(list,rows.map(({i})=>i))
+        return <div className="study-day-column" key={label}>
+          <button className="study-day" aria-label={label+(day?' '+shortDay(day):'')} disabled={!day} onClick={()=>setDate(day)}>
+            <b>{label.slice(-1)}</b>{day&&<small>{day.getDate()}</small>}{status.type!=='normal'&&<small>{status.type==='off'?'休':'补'}</small>}
+          </button>
+          <div className="study-day-slots" data-off={status.type==='off'}>
+            {rows.map(({period,i},row)=><div key={i} className="study-slot" style={{gridRow:row+1}}>
+              {status.day!==0&&!list.some(course=>course.start<=i&&course.end>=i)&&
+                <button className="study-slot-add" aria-label={`添加${label}${period.name}课程`} title={period.name+' · '+period.start}
+                  onClick={()=>setEdit(emptyCourse(status.day||column+1,i))}>+</button>}
+            </div>)}
+            {blocks.map(({course, first,last,lane,lanes})=><CourseButton key={course.id} course={course}
+              clash={list.some(other=>other.id!==course.id&&other.start<=course.end&&other.end>=course.start)}
+              style={{gridRow:`${first+1} / ${last+2}`,width:`calc(${100/lanes}% - 2px)`,marginInlineStart:`calc(${lane*100/lanes}% + 1px)`}}
+              open={()=>setDetail(course)} edit={()=>{setDetail(undefined);setEdit(course)}}/>)}
           </div>
-        })}
-      </div>)}
-    </div>
-    {!study.term.start&&<a className="study-start-link" href="#study-term">设置学期开始日期以显示日历与调休</a>}
+        </div>
+      })}
+    </Glass>
+    {help&&<Modal title="课表帮助" onClose={()=>setHelp(false)}>
+      <p>点按空白节次添加课程，点按已有课程查看详情，长按可编辑。左右滑动课表切换教学周。</p>
+      <p>点按周次可以跳转到指定教学周。查看其他周时，点「当前周」返回。</p>
+      {!study.term.start&&<a className="button secondary" href="#study-term">设置学期开始日期</a>}
+    </Modal>}
     {detail&&<Modal className="study-panel" title={detail.name} onClose={()=>setDetail(undefined)}>
       <dl className="study-details"><dt>教师</dt><dd>{detail.teacher||'未填写'}</dd><dt>教室</dt><dd>{detail.location||'未填写'}</dd>
         <dt>学分</dt><dd>{detail.credit}</dd><dt>时间</dt><dd>{weekdays[detail.day-1]} {study.term.periods[detail.start].start}–{study.term.periods[detail.end].end}</dd>
@@ -222,7 +238,7 @@ function StudyItemTitle({name, open, edit}: {name:string;open:()=>void;edit?:()=
   const hold=useLongPress<HTMLButtonElement>(edit)
   return <button type="button" className="study-item-title" {...hold} onClick={open}>{name}</button>
 }
-function StudyList({study, type, now, save}: {study:Study;type:ListKey;now:Date;save:Change}) {
+function StudyList({study, type, now, save, journalQuery}: {study:Study;type:ListKey;now:Date;save:Change;journalQuery?:string}) {
   const [detail,setDetail]=useState<ListItem>()
   const [query,setQuery]=useState(()=>sessionStorage.getItem('zhiyao-journal-'+type)??'')
   const [formItem,setFormItem]=useState<ListItem|'new'>()
@@ -234,7 +250,7 @@ function StudyList({study, type, now, save}: {study:Study;type:ListKey;now:Date;
   const items:ListItem[]=type==='todos'?[...study.todos].sort(compareTodos):type==='memos'?[...study.memos].sort((a,b)=>b.t-a.t):
     type==='countdowns'?[...study.countdowns].sort((a,b)=>a.date.localeCompare(b.date)):study.sites
   const nameOf=(entry:ListItem)=>'text'in entry?entry.text:'title'in entry?entry.title:entry.name
-  const matches=items.filter(entry=>[nameOf(entry),'body'in entry?entry.body:'','due'in entry?entry.due:''].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+  const matches=items.filter(entry=>[nameOf(entry),'body'in entry?entry.body:'','due'in entry?entry.due:''].join(' ').toLocaleLowerCase().includes((journalQuery??query).trim().toLocaleLowerCase()))
   const item=formItem&&formItem!=='new'?formItem:undefined
   async function update(items:ListItem[]) {
     setBusy(true)
@@ -267,17 +283,17 @@ function StudyList({study, type, now, save}: {study:Study;type:ListKey;now:Date;
   }
   const show=(entry:ListItem|'new')=>{setNotice('');setDetail(undefined);setFormItem(entry)}
   return <>
-    <div className="toolbar journal-tools">
+    {journalQuery!==undefined?<JournalAdd label={'添加'+title} onClick={()=>show('new')}/>:<div className="toolbar journal-tools">
       <label className="search"><Search size={18}/><input aria-label={'搜索'+title} placeholder={'搜索'+title} value={query} onChange={event=>{
         const value=event.target.value;setQuery(value);sessionStorage.setItem('zhiyao-journal-'+type,value)
       }}/></label>
       <button className="button primary" onClick={()=>show('new')}><Plus size={17}/> 添加{title}</button>
-    </div>
-    <div className="study-list">
+    </div>}
+    <div className={journalQuery===undefined?"study-list":"study-list journal-study-list"}>
       {matches.length?matches.map(entry=>{
         const name=nameOf(entry)
         const difference='date'in entry?daysBetween(now,localDay(entry.date)):undefined
-        return <article key={entry.id} className="study-surface study-item">
+        return <Glass as="article" key={entry.id} className="study-surface study-item" data-done={'done'in entry?entry.done:undefined}>
           {'done'in entry&&<label className="study-check"><input aria-label={`完成 ${name}`} type="checkbox" checked={entry.done} disabled={busy}
             onChange={()=>void update(items.map(other=>other.id===entry.id?{...entry,done:!entry.done}:other))}/></label>}
           <div>
@@ -287,9 +303,10 @@ function StudyList({study, type, now, save}: {study:Study;type:ListKey;now:Date;
             {'kind'in entry&&<small>{dateKinds[entry.kind]} · {entry.date} · {difference===0?'今天':difference!>0?`还有 ${difference} 天`:`已过 ${Math.abs(difference!)} 天`}</small>}
             {'url'in entry&&<a href={entry.url} target="_blank" rel="noopener noreferrer" className="study-start-link">{entry.url}</a>}
           </div>
-          <button className="icon-button" aria-label={name+'的更多操作'} onClick={()=>setDetail(entry)}><Ellipsis size={18}/></button>
-        </article>
-      }):<p className="study-sub">{query.trim()?'没有找到匹配的'+title:'还没有'+title}</p>}
+          {journalQuery===undefined&&<button className="icon-button" aria-label={name+'的更多操作'} onClick={()=>setDetail(entry)}><Ellipsis size={18}/></button>}
+        </Glass>
+      }):<div className="journal-empty"><b>{(journalQuery??query).trim()?'没有找到匹配的'+title:'还没有'+title}</b>
+        {journalQuery!==undefined&&<p>{(journalQuery??query).trim()?'试试其他关键词。':type==='todos'?'点「＋」添加一件待办。':'点「＋」保存一条备忘。'}</p>}</div>}
     </div>
     {detail&&<Modal className="study-panel" title={nameOf(detail)} onClose={()=>setDetail(undefined)}>
       {'body'in detail&&<p className="entry-text">{detail.body}</p>}
@@ -444,13 +461,13 @@ function DataTools({study,save}: {study:Study;save:Change}) {
   </div>
 }
 
-export function StudyCenter({route,study,now,save,embedded}: {route:StudyRoute;study:Study;now:Date;save:Change;embedded?:boolean}) {
+export function StudyCenter({route,study,now,save,journalQuery}: {route:StudyRoute;study:Study;now:Date;save:Change;journalQuery?:string}) {
   if(route==='study')return <Timetable study={study} now={now} save={save}/>
   const key=({'study-todos':'todos','study-memos':'memos','study-dates':'countdowns','study-sites':'sites'} as const)[route as 'study-todos'|'study-memos'|'study-dates'|'study-sites']
   const totals=route==='study-stats'?statistics(study):undefined
   return <>
-    {!embedded&&<PageHeading title={studyRoutes[route]} back="#me"/>}
-    {key&&<StudyList key={key} study={study} type={key} now={now} save={save}/>}
+    {journalQuery===undefined&&<PageHeading title={studyRoutes[route]} back="#me"/>}
+    {key&&<StudyList key={key} study={study} type={key} now={now} save={save} journalQuery={journalQuery}/>}
     {(route==='study-term'||route==='study-periods')&&<TermForm study={study} save={save} periods={route==='study-periods'} now={now}/>}
     {route==='study-calendar'&&<Calendar study={study} now={now} save={save}/>}
     {route==='study-data'&&<DataTools study={study} save={save}/>}

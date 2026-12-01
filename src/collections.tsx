@@ -1,4 +1,5 @@
 import { Camera, Check, Heart, Shirt, UserRound } from 'lucide-react'
+import { Glass } from './appearance-ui'
 import type { Entry } from './data'
 import { useLongPress } from './long-press'
 import { journalDay } from './journal'
@@ -42,19 +43,25 @@ export function Collections({ kind, records, actions, selected, toggle }: {
   </div>
   if (kind === 'memory') {
     const groups = new Map<string, Entry[]>()
-    for (const entry of records) {
-      const day = journalDay(entry)
-      const group = groups.get(day) ?? []
+    for (const entry of [...records].sort((a,b)=>journalDay(b).localeCompare(journalDay(a)))) {
+      const month = journalDay(entry).slice(0,7)
+      const group = groups.get(month) ?? []
       group.push(entry)
-      groups.set(day, group)
+      groups.set(month, group)
     }
     return <div className="journal-timeline">
-      {[...groups].sort(([a], [b]) => b.localeCompare(a)).map(([day, entries]) => <section key={day} className="journal-day">
-        <h2><time dateTime={day}>{new Date(day + 'T12:00:00').toLocaleDateString('zh-CN', { year:'numeric', month:'long', day:'numeric', weekday:'long' })}</time></h2>
-        {entries.map(entry => <article className="journal-card" key={entry.id}>
-          <h3><button className="record-open" onClick={() => actions.view(entry)}>{entry.title}</button></h3>{entry.category && <p className="metadata">{entry.category}</p>}
-          {entry.detail && <p className="entry-text">{entry.detail}</p>}
-        </article>)}
+      {[...groups].map(([month, entries]) => <section key={month} className="journal-day">
+        <h2><time dateTime={month}>{new Date(month + '-01T12:00:00').toLocaleDateString('zh-CN', { year:'numeric', month:'long' })}</time></h2>
+        {entries.map(entry => {
+          const day = journalDay(entry)
+          return <Glass as="article" className="journal-card" key={entry.id}>
+            <time className="journal-date" dateTime={day}><strong>{day.slice(8)}</strong><small>{Number(day.slice(5,7))}月</small></time>
+            <div className="journal-excerpt">
+              <h3><button className="record-open" onClick={() => actions.view(entry)}>{entry.title}</button></h3>
+              {entry.detail ? <p className="entry-text">{entry.detail}</p> : entry.category && <p className="metadata">{entry.category}</p>}
+            </div>
+          </Glass>
+        })}
       </section>)}
     </div>
   }

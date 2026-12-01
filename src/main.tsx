@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, GraduationCap, Camera, Ellipsis, ChevronLeft, ChevronRight, Download, Eye, Flower2, Heart, Home, Image, Plus, Search, Shirt, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { BookHeart, CalendarDays, Camera, Ellipsis, ChevronLeft, ChevronRight, Download, Eye, Heart, Home, Image, Plus, Search, Shirt, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { exportBackup, getStudy, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveStudy, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, motionEnabled } from './motion'
@@ -11,7 +11,7 @@ import type { SettingPage } from './settings'
 import { glassStyle, useImage, useViewportRatio, useWallpaperInk, WallpaperEditor, WallpaperImage } from './wallpaper'
 import { defaultWallpaper } from './wallpaper-model'
 import type { Wallpaper } from './wallpaper-model'
-import { ChoiceMenu, Glass, Modal, PageHeading, Segments, SwitchRow } from './appearance-ui'
+import { ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, Segments, SwitchRow } from './appearance-ui'
 import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
 import { Collections } from './collections'
 import { closePicture, PhotoStage } from './photo-stage'
@@ -19,7 +19,7 @@ import { dayKey, journalDay } from './journal'
 import './tokens.css'
 import './style.css'
 import './study/study.css'
-import './v161.css'
+import './interface.css'
 import { FamilyHouse } from './family'
 import { useDisplayGeometry } from './use-display-geometry'
 import { StudyCenter, studyRoutes } from './study/center'
@@ -105,7 +105,7 @@ function PhotoPreview({ entry, onClose, onStep, onMore, total }: { entry: Entry;
   return <Modal title={entry.title} onClose={() => closePicture(image.current, entry.id, onClose)} wide>
     {url && <PhotoStage id={entry.id} url={url} title={entry.title} original={original} image={image} initial={initial} onStep={step}/>}
     {entry.detail && <p className="entry-text">{entry.detail}</p>}
-    <Glass as="div" className="preview-tools">
+    <Glass as="div" layer="float" className="preview-tools">
       <button className="icon-button" aria-label="照片更多操作" onClick={onMore}><Ellipsis size={19}/></button>
       {total > 1 && <><button className="icon-button" aria-label="上一张" onClick={() => step(-1)}><ChevronLeft/></button><button className="icon-button" aria-label="下一张" onClick={() => step(1)}><ChevronRight/></button></>}
       {url && (android
@@ -189,6 +189,9 @@ function App() {
   const [notice, setNotice] = useState('')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
+  const [journalSearch, setJournalSearch] = useState(false)
+  const [journalMenu, setJournalMenu] = useState(false)
+  const journalSearchInput = useRef<HTMLInputElement>(null)
   const [favorite, setFavorite] = useState(false)
   const filters = useRef({ search, category, favorite })
   filters.current = { search, category, favorite }
@@ -311,6 +314,7 @@ function App() {
         setCategory(restored?.category ?? '')
         setFavorite(restored?.favorite ?? false)
         setRecord(undefined)
+        setJournalMenu(false)
         setAlbumMenu(false)
         setNotice('')
         setEditor(undefined)
@@ -325,7 +329,7 @@ function App() {
       })
       window.scrollTo({ top: restored?.scroll ?? 0, behavior: 'instant' })
       animateDock(lens.current, dockLeft)
-      pageMotion.current = animateRoom(main.current, from, selector ? main.current.querySelector(selector) : null)
+      pageMotion.current = isJournal(before) && isJournal(after) ? undefined : animateRoom(main.current, from, selector ? main.current.querySelector(selector) : null)
     }
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
@@ -419,7 +423,7 @@ function App() {
     catch (error) { setNotice('操作失败：' + message(error)) }
     finally { setWorking(false) }
   }
-  const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'study', title: '学习', icon: GraduationCap }, { key: 'family', title: '知遥的家', icon: Flower2 }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
+  const nav = [{ key: 'home', title: '首页', icon: Home }, { key: 'study', title: '学习', icon: CalendarDays }, { key: 'family', title: '知遥的家', icon: Heart }, { key: 'memory', title: '手账', icon: BookHeart }, { key: 'me', title: '我的', icon: UserRound }]
   const active = editingWallpaper ? 'home' : isJournal(page) ? 'memory' : isRootPage(page) ? page : parentPage(page)
   const hour = now.getHours()
   const mascotState: MascotState = hour >= 22 || hour < 6 ? 'sleeping'
@@ -431,6 +435,10 @@ function App() {
   const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
   const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
 
+  function openJournalSearch() {
+    setJournalSearch(true)
+    requestAnimationFrame(() => journalSearchInput.current?.focus())
+  }
   const previewHome = page === 'home' || editingWallpaper
   const selectedRecords = selection ? pageEntries.filter(entry => selection.has(entry.id)) : []
   const actions = {
@@ -466,7 +474,6 @@ function App() {
     data-lite={lite === 'on'} data-content-surface={contentSurface} data-content-tone={independentTone} style={{...glassStyle(renderedWallpaper),...geometry.styles}}>
     {wallpaperUrl && <WallpaperImage value={renderedWallpaper} url={wallpaperUrl} ink={ink} visible={showWallpaper} imageRef={wallpaperImage} softened={contentSurface === 'glass' && lite !== 'on'}/>}
     {previewHome && <header className="mast" inert={appreciating || editingWallpaper}>
-      <a className="brand" href="#home"><Flower2/> 知遥的小屋</a>
       <div className="mast-actions">
         {showAppreciation === 'show' && <button ref={appreciationButton} className="icon-button" aria-label="纯净欣赏" onClick={() => setAppreciating(true)}><Eye size={20}/></button>}
       </div>
@@ -483,11 +490,19 @@ function App() {
             showGreeting={greeting === 'show'} readOnly={editingWallpaper}/>
         </div>}
         {isJournal(page) && <>
-          <PageHeading title="手账" action={page === 'memory' && ready && pageEntries.length > 0 &&
-            <button className="button primary" onClick={() => setEditor({ kind: 'memory' })}><Plus size={18}/> 新增</button>}/>
-          <Segments label="手账分类" value={page} options={journalPages} onChange={value => { location.hash = value }}/>
+          <PageHeading title="手账" action={<div className="journal-heading-tools">
+            <button className="icon-button" aria-label="搜索手账" aria-expanded={journalSearch || Boolean(search)} onClick={() => {
+              if (journalSearch) { setJournalSearch(false); setSearch('') }
+              else openJournalSearch()
+            }}><Search size={21}/></button>
+            <button className="icon-button" aria-label="手账更多操作" aria-haspopup="dialog" onClick={() => setJournalMenu(true)}><Ellipsis size={23}/></button>
+          </div>}/>
+          <Segments sliding label="手账分类" value={page} options={journalPages} onChange={value => { location.hash = value }}/>
+          {(journalSearch || search) && <label className="search journal-search"><Search size={17}/><input ref={journalSearchInput} type="search"
+            aria-label="搜索当前分类" placeholder="搜索当前分类" value={search} onChange={event => setSearch(event.target.value)}/></label>}
+          {page === 'memory' && ready && <JournalAdd label="写一篇手账" onClick={() => setEditor({ kind: 'memory' })}/>}
         </>}
-        {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy} embedded={isJournal(page)}/> : <p role="status">正在读取学习数据…</p>)}
+        {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy} journalQuery={isJournal(page) ? search : undefined}/> : <p role="status">正在读取学习数据…</p>)}
         {page === 'family' && <FamilyHouse entries={entries}/>}
         {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries} study={study}/></>}
         {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
@@ -523,13 +538,13 @@ function App() {
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'version' && <p>知遥的小屋 · V1.6.1</p>}
+        {page === 'version' && <p>知遥的小屋 · V1.6.2</p>}
         {page === 'about' && <div className="settings-detail"><p>知遥的小屋</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <>{page !== 'memory' && <PageHeading title={section.title} back="#family" room={page}
             action={section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}/>}</>
-          {page !== 'role' && pageEntries.length > 0 && <Glass as="div" className="toolbar">
-            <label className="search"><Search size={18}/><input aria-label="搜索记录" value={search} onChange={event => setSearch(event.target.value)} placeholder={page === 'memory' ? '搜索标题、正文或分类' : '搜索名称、备注或分类'}/></label>
+          {page !== 'role' && page !== 'memory' && pageEntries.length > 0 && <Glass as="div" className="toolbar">
+            <label className="search"><Search size={18}/><input aria-label="搜索记录" value={search} onChange={event => setSearch(event.target.value)} placeholder="搜索名称、备注或分类"/></label>
             {categories.length > 0 && <ChoiceMenu label="分类筛选" value={category} options={[{ value:'', label:'全部分类' }, ...categories.map(value => ({ value, label: value }))]} onChange={setCategory}/>}
             {page === 'photo' && !selection && <button className="icon-button" aria-label="相册更多操作" aria-haspopup="dialog" onClick={() => setAlbumMenu(true)}><Ellipsis size={19}/></button>}
             {isGallery(page) && <button className={'button secondary ' + (favorite ? 'selected' : '')} aria-pressed={favorite} onClick={() => setFavorite(value => !value)}><Heart size={17} fill={favorite ? 'currentColor' : 'none'}/> 仅看收藏</button>}
@@ -550,7 +565,7 @@ function App() {
             <span className={'empty-art ' + section.color} aria-hidden="true"><section.icon size={24} strokeWidth={1.45}/></span>
             <h2>{emptyTitle}</h2>
             <p>{filtered ? '试试其他关键词或清除筛选。' : page === 'photo' ? '把喜欢的照片收进这里。' : page === 'memory' ? '今天的一件小事，也值得记下来。' : '添加一份记录，慢慢填满这里。'}</p>
-            {filtered ? <button className="button secondary" onClick={clearFilters}>清除筛选</button> : section.action && <button className="button primary" onClick={() => setEditor({ kind: page as Kind })}><Plus size={17}/>{section.action}</button>}
+            {filtered ? <button className="button secondary" onClick={clearFilters}>清除筛选</button> : page !== 'memory' && section.action && <button className="button primary" onClick={() => setEditor({ kind: page as Kind })}><Plus size={17}/>{section.action}</button>}
           </div>}
         </>}
         {page === 'backup' && <>
@@ -586,6 +601,16 @@ function App() {
     {notice && <div className="toast" role="status">{notice}</div>}
     {editor && <Editor kind={editor.kind} entry={editor.entry} categories={categories} onClose={() => setEditor(undefined)} onSave={async records => { await save(records); await refresh(); setEditor(undefined); setNotice('已保存') }}/>}
     {preview && <PhotoPreview entry={preview} onMore={() => { setRecord(preview); setPreview(undefined) }} onClose={() => setPreview(undefined)} total={images.length} onStep={delta => setPreview(current => images[(images.findIndex(entry => entry.id === current?.id) + delta + images.length) % images.length])}/>}
+    {journalMenu && <Modal title="手账更多操作" onClose={() => setJournalMenu(false)}>
+      <button className="menu-choice" onClick={() => { setJournalMenu(false); openJournalSearch() }}>搜索当前分类<Search size={17}/></button>
+      {search && <button className="menu-choice" onClick={() => { setSearch(''); setJournalMenu(false) }}>清除搜索</button>}
+      {page === 'memory' && categories.length > 0 && <>
+        <label className="journal-category">分类筛选<select value={category} onChange={event => { setCategory(event.target.value); setJournalMenu(false) }}>
+          <option value="">全部分类</option>{categories.map(value => <option value={value} key={value}>{value}</option>)}
+        </select></label>
+      </>}
+      <p className="study-sub">打开记录可编辑或删除。待办可直接勾选，长按可修改。</p>
+    </Modal>}
     {albumMenu && <Modal title="相册操作" onClose={() => setAlbumMenu(false)}>
       <button className="button secondary" onClick={() => { setAlbumMenu(false); setSelection(new Set()) }}>批量管理</button>
     </Modal>}

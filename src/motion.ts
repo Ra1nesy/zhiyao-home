@@ -9,15 +9,15 @@ export function motionEnabled() {
 export function animateRoom(main: HTMLElement, from: DOMRect | undefined, target: HTMLElement | null) {
   if (!motionEnabled()) return
   if (!from || !target || !from.width || !from.height) {
-    return main.animate([{ transform: 'translateY(7px)', opacity: .92 }, { transform: 'none', opacity: 1 }],
+    return main.animate([{ transform: 'translateY(5px)' }, { transform: 'none' }],
       { duration: 180, easing: 'ease-out' })
   }
   const to = target.getBoundingClientRect()
   const x = from.left - to.left
   const y = from.top - to.top
   return target.animate([
-    { transform: `translate(${x}px,${y}px) scale(${from.width / to.width},${from.height / to.height})`, opacity: .78 },
-    { transform: 'none', opacity: 1 },
+    { transform: `translate(${x}px,${y}px) scale(${from.width / to.width},${from.height / to.height})` },
+    { transform: 'none' },
   ], { duration: settle, easing: spring })
 }
 
