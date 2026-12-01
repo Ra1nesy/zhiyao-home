@@ -36,7 +36,21 @@
 
 每个浏览器、设备和网站地址有各自的存储。清理浏览器站点数据、使用无痕模式、更换端口或域名都可能影响数据访问。浏览器的储存配额也因设备而异，上传大量原图后请定期备份。本项目没有锁屏或备份加密功能，同一设备上能使用相同浏览器配置的人可能看到内容。
 
-## 如何部署
+## 用安卓手机部署到 Vercel Hobby
+
+本项目可以从个人 GitHub 账号下的私有仓库部署到 Vercel Hobby，供个人非商业使用。保持仓库为 Private 即可。Hobby 对 GitHub 组织下的私有仓库有限制。 [Vercel Hobby 说明](https://vercel.com/docs/plans/hobby) · [私有仓库规则](https://vercel.com/docs/git#deploying-private-git-repositories)
+
+1. **登录 GitHub。** 用安卓 Chrome 登录拥有仓库的 `Ra1nesy`，确认能打开 [zhiyao-home 仓库](https://github.com/Ra1nesy/zhiyao-home)。遇到页面显示不全时，点 Chrome 右上角「⋮」并勾选「桌面版网站」。
+2. **登录 Vercel。** 打开 [Vercel 登录页](https://vercel.com/login)，选择 **Continue with GitHub**。第一次使用时选择 **Hobby**（个人使用），然后切换到自己的 Hobby 工作区。如果已有 Vercel 账号，可在 **Account Settings → Login Connections** 关联同一个 GitHub 账号。
+3. **只授权这个仓库。** 进入 [Vercel 新建项目页](https://vercel.com/new)。在 **Import Git Repository** 里选择 GitHub。如果还未安装集成，点 **Install** 或 **Configure GitHub App**，选 `Ra1nesy` 账号，再选 **Only select repositories → zhiyao-home → Install / Save**。如果以前装过但列表找不到仓库，点 **Adjust GitHub App Permissions**，把它加入授权范围后返回刷新。 [Vercel 的 GitHub 授权说明](https://vercel.com/docs/git/vercel-for-github#why-cant-i-find-my-github-repository-in-vercel)
+4. **导入并核对构建设置。** 在 `Ra1nesy/zhiyao-home` 右侧点 **Import**。项目名可用 `zhiyao-home`，项目根目录保留仓库根目录（`./`）。仓库里的 `vercel.json` 已声明 **Vite**、安装命令 `npm ci`、构建命令 `npm run build` 和输出目录 `dist`。环境变量留空，Node.js 使用平台默认的受支持版本（至少 22.13），不需要添加数据库或启用分析。
+5. **部署并打开正式网址。** 点 **Deploy**，等部署显示 **Ready**。在项目的 **Domains** 找到正式的 `*.vercel.app` 地址，用 Chrome 打开并收藏。之后始终使用这个正式地址，预览网址可能会创建一份独立的浏览器数据。如果项目未跟踪 `main`，可在项目 **Settings → Environments → Production** 检查生产分支。
+6. **迁移已有资料。** 在原来的浏览器和网址上进入「数据备份 → 导出 JSON」。将文件通过你信任的方式移到手机，在正式网址进入「数据备份 → 选择备份文件」，选择本地文件并确认。照片与记忆写入安卓 Chrome 的 IndexedDB，Vercel 仅托管应用的静态文件。部署时无需把私人照片或备份放入 GitHub。
+7. **如果部署因提交作者失败。** 先确认 Vercel 关联的 GitHub 账号为 `Ra1nesy`。如果仍提示归属或提交作者问题，在 GitHub 网页打开本 README，点铅笔编辑，加一行部署备注，选择直接提交到 `main`。再到 Vercel 查看这个新提交的部署。 [Vercel 的提交作者排查说明](https://vercel.com/docs/deployments/troubleshoot-project-collaboration)
+
+仓库的私有设置控制源码访问。正式网址能否被其他人打开，取决于项目的 **Deployment Protection** 设置；Vercel 的 **Standard Protection** 不保护正式域名。访客打开同一网址时，只能看到自己浏览器里的记录。应用没有同步接口。部署配置额外禁止页面发起网络连接和提交表单，原图预览与备份依然通过浏览器本地文件处理。 [Vercel 网站访问保护说明](https://vercel.com/docs/deployment-protection)
+
+## 构建并部署到其他静态托管服务
 
 ```sh
 npm ci
