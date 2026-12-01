@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
-import { ImagePlus, Move, RotateCcw } from 'lucide-react'
+import type { CSSProperties, PointerEvent, RefObject } from 'react'
+import { ChevronDown, ChevronUp, ImagePlus, RotateCcw } from 'lucide-react'
 import { supportsImage } from './data'
-import { defaultWallpaper, wallpaperRanges } from './wallpaper-model'
+import { defaultWallpaper, materials, wallpaperRanges } from './wallpaper-model'
 import type { Adjustment, Wallpaper } from './wallpaper-model'
+import { ChoiceMenu, Glass, RangeControl, Segments } from './appearance-ui'
 
 export function useImage(image?: Blob) {
   const [url, setUrl] = useState('')
@@ -65,12 +66,14 @@ export function glassStyle(wallpaper: Wallpaper): CSSProperties {
   return { '--glass-level': wallpaper.glass + '%', '--glass-frost': wallpaper.frost + 'px' } as CSSProperties
 }
 
-export function WallpaperImage({ value, url, ink }: { value: Wallpaper; url: string; ink: string }) {
+export function WallpaperImage({ value, url, ink, visible, imageRef }: {
+  value: Wallpaper; url: string; ink: string; visible: boolean; imageRef: RefObject<HTMLImageElement | null>
+}) {
   const position = `${value.x}% ${value.y}%`
-  return <div className="wallpaper-image" data-ink={ink} aria-hidden="true">
-    <img src={url} alt="" draggable={false} style={{
+  return <div className="wallpaper-image" data-ink={ink} data-visible={visible} aria-hidden="true">
+    <img ref={imageRef} src={url} alt="" draggable={false} style={{
       objectPosition: position, transformOrigin: position,
-      transform: `scale(${value.zoom * (1 + value.blur / 220)})`,
+      transform: `scale(${value.zoom})`,
       filter: `brightness(${value.brightness}%) blur(${value.blur}px)`,
     }}/>
     <span style={{ opacity: value.shade / 100 }}/>
@@ -88,88 +91,117 @@ const sliders: { key: Adjustment; label: string; unit: string; step?: number }[]
   { key: 'frost', label: '玻璃模糊', unit: ' px' },
 ]
 
-export function WallpaperEditor({ initial, ready, onSave }: {
-  initial: Wallpaper; ready: boolean; onSave: (wallpaper: Wallpaper) => Promise<void>
+const scopes = [{ value: 'home', label: '仅首页' }, { value: 'global', label: '全局' }] as const
+const inks = [{ value: 'auto', label: '自动' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }] as const
+
+type Point = { x: number; y: number }
+const geometry = (points: Map<number, Point>) => {
+  const [first, second] = [...points.values()]
+  return second
+    ? { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2, distance: Math.hypot(first.x - second.x, first.y - second.y) }
+    : { ...first, distance: 0 }
+}
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }: {
+  value: Wallpaper; onChange: (value: Wallpaper) => void; onSave: (wallpaper: Wallpaper) => Promise<void>
+  onCancel: () => void; imageRef: RefObject<HTMLImageElement | null>
 }) {
-  const [value, setValue] = useState(initial)
+  const [expanded, setExpanded] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const url = useImage(value.image)
-  const ratio = useViewportRatio()
-  const ink = useWallpaperInk(value, url, ratio)
-  const drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number } | null>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const points = useRef(new Map<number, Point>())
+  const gesture = useRef<{ origin: ReturnType<typeof geometry>; value: Wallpaper } | null>(null)
+  const latest = useRef(value)
+  latest.current = value
 
-  function move(event: PointerEvent<HTMLDivElement>) {
-    const start = drag.current
-    if (!start || start.id !== event.pointerId) return
-    const { clientWidth, clientHeight } = event.currentTarget
-    const image = event.currentTarget.querySelector('img')
-    if (!image?.naturalWidth) return
-    const clamp = (coordinate: number) => Math.round(Math.max(0, Math.min(100, coordinate)))
-    const cover = Math.max(clientWidth / image.naturalWidth, clientHeight / image.naturalHeight) * value.zoom
-    const offsetX = Math.max(0, image.naturalWidth * cover - clientWidth)
-    const offsetY = Math.max(0, image.naturalHeight * cover - clientHeight)
-    setValue(current => ({
-      ...current,
-      x: offsetX > 1 ? clamp(start.startX - (event.clientX - start.x) * 100 / offsetX) : current.x,
-      y: offsetY > 1 ? clamp(start.startY - (event.clientY - start.y) * 100 / offsetY) : current.y,
-    }))
+  function update(next: Wallpaper) {
+    latest.current = next
+    onChange(next)
   }
 
-  async function apply(next: Wallpaper) {
+  function rebase() {
+    gesture.current = points.current.size ? { origin: geometry(points.current), value: latest.current } : null
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const start = gesture.current
+    const image = imageRef.current
+    if (!start || !image?.naturalWidth || !points.current.has(event.pointerId) || busy) return
+    points.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const next = geometry(points.current)
+    const rect = event.currentTarget.getBoundingClientRect()
+    const scale = Math.max(rect.width / image.naturalWidth, rect.height / image.naturalHeight)
+    const zoom = start.origin.distance > 0
+      ? clamp(start.value.zoom * next.distance / start.origin.distance, ...wallpaperRanges.zoom)
+      : start.value.zoom
+    const position = (axis: 'x' | 'y', size: number, intrinsic: number, edge: number) => {
+      const oldOverflow = intrinsic * scale * start.value.zoom - size
+      const overflow = intrinsic * scale * zoom - size
+      if (overflow < 1) return start.value[axis]
+      const anchor = start.origin[axis] - edge
+      const source = (anchor + oldOverflow * start.value[axis] / 100) / start.value.zoom
+      return clamp((source * zoom - (next[axis] - edge)) / overflow * 100, 0, 100)
+    }
+    update({ ...latest.current, zoom, x: position('x', rect.width, image.naturalWidth, rect.left), y: position('y', rect.height, image.naturalHeight, rect.top) })
+  }
+
+  async function apply() {
     setBusy(true)
     setError('')
-    try { await onSave(next); setValue(next) }
+    try { await onSave(latest.current) }
     catch { setError('保存失败，请检查浏览器的可用存储空间后重试。') }
     finally { setBusy(false) }
   }
 
-  return <div className="wallpaper-editor">
-    <div className="wallpaper-preview-panel">
-      <div className="wallpaper-preview" data-ink={url ? ink : undefined} data-image={Boolean(url)} style={{ ...glassStyle(value), aspectRatio: ratio, '--preview-width': `${Math.min(290, ratio * 228)}px` } as CSSProperties}
-        onPointerDown={event => {
-          if (!url || !event.isPrimary || event.button !== 0) return
-          drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: value.x, startY: value.y }
-          event.currentTarget.setPointerCapture(event.pointerId)
-        }}
-        onPointerMove={move}
-        onLostPointerCapture={() => { drag.current = null }}>
-        {url && <WallpaperImage value={value} url={url} ink={ink}/>}
-        <div className="preview-sample"><span>首页预览</span><strong>知遥的小屋</strong><div><Move size={16}/> {url ? '拖动取景' : '默认背景'}</div></div>
+  return <>
+    <div className="wallpaper-stage" aria-hidden="true"
+      onPointerDown={event => {
+        if (!value.image || busy || event.button !== 0 || points.current.size >= 2) return
+        points.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+        rebase()
+        event.currentTarget.setPointerCapture(event.pointerId)
+      }}
+      onPointerMove={move}
+      onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>
+    <Glass as="section" className="wallpaper-sheet" aria-label="壁纸编辑器">
+      <header className="sheet-heading">
+        <button className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
+        <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => setExpanded(open => !open)}>
+          壁纸编辑 {expanded ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
+        </button>
+        <button className="button primary" disabled={busy} onClick={() => void apply()}>应用</button>
+      </header>
+      <div className="wallpaper-controls" hidden={!expanded}>
+        <div className="wallpaper-actions">
+          <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/> 选择本地图片</button>
+          <button className="button secondary" disabled={busy} onClick={() => { setError(''); update(defaultWallpaper) }}><RotateCcw size={16}/> 恢复默认</button>
+          <input ref={filePicker} hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" onChange={async event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (!file) return
+            if (!supportsImage(file.type)) { setError('请选择浏览器可显示的 JPG、PNG、WebP 等图片。'); return }
+            const source = URL.createObjectURL(file)
+            setBusy(true)
+            try {
+              const image = new window.Image()
+              image.src = source
+              await image.decode()
+              setError('')
+              update({ ...latest.current, image: file, x: 50, y: 50, zoom: 1 })
+            } catch { setError('此图片无法解码，请选择另一张。') }
+            finally { URL.revokeObjectURL(source); setBusy(false) }
+          }}/>
+        </div>
+        <Segments label="应用范围" value={value.scope} options={scopes} onChange={scope => update({ ...latest.current, scope })}/>
+        <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>
+        <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/>
+        {sliders.map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
+          min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
+          onChange={setting => update({ ...latest.current, [key]: setting })}/>)}
       </div>
-      <p className="settings-copy">预览按当前屏幕比例裁剪。缩放和拖动只改变取景，原图会保留。</p>
-      <label className="wallpaper-file"><ImagePlus size={19}/> 选择本地图片
-        <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" disabled={busy} onChange={async event => {
-          const file = event.currentTarget.files?.[0]
-          event.currentTarget.value = ''
-          if (!file) return
-          if (!supportsImage(file.type)) { setError('请选择此浏览器可显示的 JPG、PNG、WebP 等图片。'); return }
-          const source = URL.createObjectURL(file)
-          setBusy(true)
-          try {
-            const image = new window.Image()
-            image.src = source
-            await image.decode()
-            setError('')
-            setValue(current => ({ ...current, image: file, x: 50, y: 50, zoom: 1 }))
-          } catch { setError('此图片无法解码，请选择另一张。') }
-          finally { URL.revokeObjectURL(source); setBusy(false) }
-        }}/>
-      </label>
-    </div>
-    <div className="wallpaper-controls">
-      <label className="setting-row">应用范围<select value={value.scope} onChange={e => setValue({ ...value, scope: e.target.value as Wallpaper['scope'] })}><option value="home">仅首页</option><option value="global">全局</option></select></label>
-      <label className="setting-row">文字与图标<select value={value.ink} onChange={e => setValue({ ...value, ink: e.target.value as Wallpaper['ink'] })}><option value="auto">自动</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
-      {sliders.map(({ key, label, unit, step }) => <label className="range-setting" key={key}>
-        <span>{label}<span className="range-value" aria-hidden="true">{value[key]}{unit}</span></span>
-        <input type="range" min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step ?? 1} value={value[key]}
-          onChange={e => setValue({ ...value, [key]: e.target.valueAsNumber })}/>
-      </label>)}
       {error && <p role="alert" className="error">{error}</p>}
-      <div className="wallpaper-actions">
-        <button className="button secondary" disabled={!ready || busy} onClick={() => void apply(defaultWallpaper)}><RotateCcw size={16}/> 恢复默认</button>
-        <button className="button primary" disabled={!ready || busy} onClick={() => void apply(value)}>保存外观</button>
-      </div>
-    </div>
-  </div>
+    </Glass>
+  </>
 }

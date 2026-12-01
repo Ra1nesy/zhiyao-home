@@ -8,14 +8,20 @@ type WallpaperOptions = Record<Adjustment, number> & {
   scope: 'home' | 'global'
   ink: 'auto' | 'light' | 'dark'
 }
-export type Wallpaper = WallpaperOptions & { image?: Blob }
+export const materials = [
+  { value: 'clear', label: '通透玻璃' },
+  { value: 'frosted', label: '磨砂玻璃' },
+  { value: 'solid', label: '纯色' },
+] as const
+export type Material = typeof materials[number]['value']
+export type Wallpaper = WallpaperOptions & { image?: Blob; material?: Material }
 
 export const defaultWallpaper: Wallpaper = {
   scope: 'home', ink: 'auto', zoom: 1, x: 50, y: 50,
   blur: 0, brightness: 100, shade: 22, glass: 74, frost: 8,
 }
 
-export function wallpaperOptions(value: Record<string, unknown>): WallpaperOptions {
+export function wallpaperOptions(value: Record<string, unknown>): Omit<Wallpaper, 'image'> {
   const { scope, ink } = value
   if ((scope !== 'home' && scope !== 'global') || (ink !== 'auto' && ink !== 'light' && ink !== 'dark')) {
     throw new Error('壁纸应用范围或文字颜色无效')
@@ -29,5 +35,7 @@ export function wallpaperOptions(value: Record<string, unknown>): WallpaperOptio
     }
     options[key] = setting
   }
-  return options
+  const material = materials.find(option => option.value === value.material)?.value
+  if (value.material !== undefined && !material) throw new Error('玻璃材质无效')
+  return material ? { ...options, material } : options
 }

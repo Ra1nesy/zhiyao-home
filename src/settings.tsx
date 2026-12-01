@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Archive, ChevronRight, Database, Dog, Image, Info, Palette, Shield, Sparkles, UserRound } from 'lucide-react'
+import { Archive, ChevronRight, Database, Dog, House, Image, Info, Palette, Shield, Sparkles, UserRound } from 'lucide-react'
 
 const groups = [
   [
     { id: 'profile', title: '个人资料与昵称', icon: UserRound },
     { id: 'appearance', title: '外观与主题', icon: Palette },
+    { id: 'home-layout', title: '首页布局', icon: House },
     { id: 'wallpaper', title: '壁纸与玻璃材质', icon: Image },
     { id: 'interaction', title: '动画与交互', icon: Sparkles },
     { id: 'companion', title: '小龙伙伴', icon: Dog },
@@ -21,10 +22,10 @@ export type SettingPage = typeof groups[number][number]['id']
 export const settingPages = groups.flatMap(group => group.map(item => item.id))
 export const settingTitle = (page: SettingPage) => groups.flatMap(group => [...group]).find(item => item.id === page)?.title
 
-export function SettingsIndex() {
+export function SettingsIndex({ summaries }: { summaries: Partial<Record<SettingPage, string>> }) {
   return <div className="settings-index">
     {groups.map((group, index) => <div className="settings-group" key={index}>
-      {group.map(({ id, title, icon: Icon }) => <a href={'#' + id} key={id}><Icon size={19}/><span>{title}</span><ChevronRight size={16}/></a>)}
+      {group.map(({ id, title, icon: Icon }) => <a href={'#' + id} key={id}><Icon size={19}/><span>{title}</span>{summaries[id] && <small>{summaries[id]}</small>}<ChevronRight size={16}/></a>)}
     </div>)}
   </div>
 }

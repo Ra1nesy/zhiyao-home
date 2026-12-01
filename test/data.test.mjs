@@ -45,7 +45,7 @@ test('壁纸与原图备份往返，导入旧备份保留壁纸', async () => {
   const { getWallpaper, readFullBackup, restoreBackup, saveWallpaper } = await import('../src/data.ts')
   const { defaultWallpaper } = await import('../src/wallpaper-model.ts')
   const image = new Blob([new Uint8Array([1, 3, 9])], { type: 'image/png' })
-  const wallpaper = { ...defaultWallpaper, scope: 'global', x: 23, zoom: 1.5, image }
+  const wallpaper = { ...defaultWallpaper, scope: 'global', material: 'frosted', x: 23, zoom: 1.5, image }
   await saveWallpaper(wallpaper)
   const legacy = readFullBackup('{"version":1,"records":[]}')
   assert.equal(legacy.wallpaper, undefined)
@@ -54,6 +54,7 @@ test('壁纸与原图备份往返，导入旧备份保留壁纸', async () => {
   const exported = await exportBackup([], await getWallpaper())
   const restored = readFullBackup(exported)
   assert.equal(restored.wallpaper.scope, 'global')
+  assert.equal(restored.wallpaper.material, 'frosted')
   assert.equal(restored.wallpaper.x, 23)
   assert.deepEqual([...new Uint8Array(await restored.wallpaper.image.arrayBuffer())], [1, 3, 9])
   await saveWallpaper(defaultWallpaper)
