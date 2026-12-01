@@ -1,3 +1,6 @@
+import { wallpaperOptions } from './wallpaper-model.ts'
+import type { Wallpaper } from './wallpaper-model.ts'
+
 export type Kind = 'photo' | 'face' | 'role' | 'wardrobe' | 'memory'
 export type Entry = {
   id: string
@@ -26,10 +29,13 @@ export const roles: Entry[] = [
 let connection: Promise<IDBDatabase> | undefined
 function open() {
   connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('zhiyao-home', 1)
-    request.onupgradeneeded = () => {
-      const store = request.result.createObjectStore('entries', { keyPath: 'id' })
-      roles.forEach(role => store.put(role))
+    const request = indexedDB.open('zhiyao-home', 2)
+    request.onupgradeneeded = event => {
+      if (event.oldVersion < 1) {
+        const store = request.result.createObjectStore('entries', { keyPath: 'id' })
+        roles.forEach(role => store.put(role))
+      }
+      request.result.createObjectStore('appearance')
     }
     request.onsuccess = () => {
       const database = request.result
@@ -41,13 +47,13 @@ function open() {
   return connection
 }
 
-async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
+async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore, transaction: IDBTransaction) => IDBRequest<T>, stores = ['entries']) {
   const database = await open()
   return new Promise<T>((resolve, reject) => {
-    const transaction = database.transaction('entries', mode)
+    const transaction = database.transaction(stores, mode)
     transaction.onabort = () => reject(transaction.error ?? new Error('储存操作已取消'))
     try {
-      const request = run(transaction.objectStore('entries'))
+      const request = run(transaction.objectStore(stores[0]), transaction)
       transaction.oncomplete = () => resolve(request.result)
     } catch (error) {
       transaction.abort()
@@ -67,19 +73,53 @@ export async function save(entries: Entry[]) {
   })
 }
 
-export async function exportBackup(entries: Entry[]) {
-  const records = await Promise.all(entries.map(async ({ image, ...entry }) => {
-    if (!image) return entry
-    const bytes = new Uint8Array(await image.arrayBuffer())
-    let binary = ''
-    for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-    return { ...entry, image: 'data:' + image.type + ';base64,' + btoa(binary) }
-  }))
-  return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), records })
+export const getWallpaper = () => transact('readonly', store => store.get('wallpaper') as IDBRequest<Wallpaper | undefined>, ['appearance'])
+export const saveWallpaper = (wallpaper: Wallpaper) => transact('readwrite', store => store.put(wallpaper, 'wallpaper'), ['appearance'])
+
+export async function restoreBackup({ entries, wallpaper }: Backup) {
+  if (wallpaper === undefined) return save(entries)
+  await transact('readwrite', (store, transaction) => {
+    for (const entry of entries) store.put(entry)
+    return transaction.objectStore('appearance').put(wallpaper, 'wallpaper')
+  }, ['entries', 'appearance'])
 }
 
-export function readBackup(raw: string): Entry[] {
+async function encodeImage(image?: Blob) {
+  if (!image) return undefined
+  const bytes = new Uint8Array(await image.arrayBuffer())
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return 'data:' + image.type + ';base64,' + btoa(binary)
+}
+
+function decodeImage(value: unknown) {
+  if (value === undefined) return undefined
+  const parts = typeof value === 'string' && value.split(';base64,')
+  if (!parts || parts.length !== 2 || !parts[0].startsWith('data:') || !supportsImage(parts[0].slice(5)) || !parts[1]) {
+    throw new Error('备份含有不支持的图片')
+  }
+  return new Blob([Uint8Array.from(atob(parts[1]), character => character.charCodeAt(0))], { type: parts[0].slice(5) })
+}
+
+type Backup = { entries: Entry[]; wallpaper?: Wallpaper }
+
+export async function exportBackup(entries: Entry[], wallpaper?: Wallpaper) {
+  const records = await Promise.all(entries.map(async ({ image, ...entry }) => ({ ...entry, image: await encodeImage(image) })))
+  const appearance = wallpaper && { ...wallpaper, image: await encodeImage(wallpaper.image) }
+  return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), records, wallpaper: appearance })
+}
+
+export function readFullBackup(raw: string): Backup {
   const backup = JSON.parse(raw)
+  const entries = readRecords(backup)
+  if (backup.wallpaper === undefined) return { entries }
+  if (!backup.wallpaper || typeof backup.wallpaper !== 'object' || Array.isArray(backup.wallpaper)) throw new Error('壁纸备份无效')
+  return { entries, wallpaper: { ...wallpaperOptions(backup.wallpaper), image: decodeImage(backup.wallpaper.image) } }
+}
+
+export const readBackup = (raw: string): Entry[] => readFullBackup(raw).entries
+
+function readRecords(backup: { version: number; records: Serialized[] }): Entry[] {
   if (backup?.version !== 1 || !Array.isArray(backup.records)) throw new Error('无法识别此备份格式')
   const seen = new Set<string>()
   return backup.records.map((record: Serialized) => {
@@ -93,12 +133,7 @@ export function readBackup(raw: string): Entry[] {
         record.kind !== 'role' && roles.some(role => role.id === record.id)) throw new Error('角色档案编号无效')
     seen.add(record.id)
     const { id, kind, title, detail, category, favorite, updated } = record
-    let image: Blob | undefined
-    if (record.image !== undefined) {
-      const match = typeof record.image === 'string' && /^data:(image\/[\w+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(record.image)
-      if (!match || !supportsImage(match[1])) throw new Error('备份含有不支持的图片')
-      image = new Blob([Uint8Array.from(atob(match[2]), character => character.charCodeAt(0))], { type: match[1] })
-    }
+    const image = decodeImage(record.image)
     if ((kind === 'photo' || kind === 'face') && !image) throw new Error('图库记录缺少图片')
     return { id, kind, title, detail, category, favorite, updated, image }
   })

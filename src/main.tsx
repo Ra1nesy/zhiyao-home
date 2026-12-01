@@ -3,9 +3,13 @@ import type { FormEvent, PointerEvent, ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { BookHeart, Camera, ChevronLeft, ChevronRight, Download, Flower2, Heart, Home, Image, Moon, PenLine, Plus, Search, Settings, Shirt, Sun, Trash2, Upload, UserRound, X } from 'lucide-react'
-import { exportBackup, list, readBackup, remove, save, supportsImage } from './data'
+import { exportBackup, getWallpaper, list, readFullBackup, remove, restoreBackup, save, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, liftDialog, motionEnabled, settleDialog } from './motion'
+import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
+import type { SettingPage } from './settings'
+import { glassStyle, useImage, useViewportRatio, useWallpaperInk, WallpaperEditor, WallpaperImage } from './wallpaper'
+import { defaultWallpaper } from './wallpaper-model'
 import './style.css'
 
 const sections = {
@@ -15,11 +19,13 @@ const sections = {
   wardrobe: { title: '穿搭衣柜', description: '收集衣物与搭配灵感', icon: Shirt, color: 'sage', action: '记录穿搭' },
   memory: { title: '记忆手账', description: '把值得记住的日子写下来', icon: BookHeart, color: 'rose', action: '写一篇手账' },
 }
-type Page = 'home' | 'backup' | 'me' | Kind
+type Page = 'home' | 'me' | Kind | SettingPage
 const keys = Object.keys(sections) as Kind[]
 const roomOrder: Kind[] = ['photo', 'memory', 'role', 'face', 'wardrobe']
 const themes = [
   { value: 'system', label: '跟随系统' },
+  { value: 'white', label: '纯白极简' },
+  { value: 'black', label: '曜石黑' },
   { value: 'light', label: '奶油暖粉' },
   { value: 'dark', label: '玫瑰夜色' },
   { value: 'mint', label: '清新晨光' },
@@ -29,23 +35,12 @@ const isGallery = (kind: Page) => kind === 'photo' || kind === 'face'
 const date = (value: number) => new Date(value).toLocaleDateString('zh-CN')
 const initialPage = (): Page => {
   const hash = location.hash.slice(1)
-  return [...keys, 'backup', 'me'].includes(hash) ? hash as Page : 'home'
+  return [...keys, ...settingPages, 'me'].includes(hash) ? hash as Page : 'home'
 }
 function preference(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback } catch { return fallback }
 }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
-
-function useImage(image?: Blob) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    if (!image) { setUrl(''); return }
-    const local = URL.createObjectURL(image)
-    setUrl(local)
-    return () => URL.revokeObjectURL(local)
-  }, [image])
-  return url
-}
 
 function Modal({ children, title, onClose, wide = false }: { children: ReactNode; title: string; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -197,18 +192,29 @@ function App() {
   const [editor, setEditor] = useState<{ kind: Kind; entry?: Entry }>()
   const [preview, setPreview] = useState<Entry>()
   const [deleting, setDeleting] = useState<Entry>()
-  const [pendingBackup, setPendingBackup] = useState<Entry[]>()
+  const [pendingBackup, setPendingBackup] = useState<ReturnType<typeof readFullBackup>>()
   const [working, setWorking] = useState(false)
   const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
   const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
+  const [wallpaper, setWallpaper] = useState(defaultWallpaper)
+  const wallpaperUrl = useImage(wallpaper.image)
+  const viewportRatio = useViewportRatio()
+  const ink = useWallpaperInk(wallpaper, wallpaperUrl, viewportRatio)
+  const showWallpaper = wallpaperUrl && (page === 'home' || wallpaper.scope === 'global')
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60000)
     return () => clearInterval(timer)
   }, [])
   const importInput = useRef<HTMLInputElement>(null)
-  async function refresh() { setEntries(await list()); setReady(true); setStorageError('') }
+  async function refresh() {
+    const [records, appearance] = await Promise.all([list(), getWallpaper()])
+    setEntries(records)
+    setWallpaper(appearance ?? defaultWallpaper)
+    setReady(true)
+    setStorageError('')
+  }
   useEffect(() => { refresh().catch(error => setStorageError(message(error))) }, [])
   useEffect(() => {
     const change = () => {
@@ -256,7 +262,7 @@ function App() {
   }, [advancedMotion])
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme }
+    const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'black' : 'white') : theme }
     apply()
     media.addEventListener('change', apply)
     try { localStorage.setItem('zhiyao-theme', theme) } catch { /* Session-only preference. */ }
@@ -279,7 +285,8 @@ function App() {
     (!category || category === entry.category) && (!favorite || entry.favorite) &&
     [entry.title, entry.detail, entry.category].some(value => value.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())))
   const images = visible.filter(entry => entry.image)
-  const section = page !== 'home' && page !== 'backup' && page !== 'me' ? sections[page] : undefined
+  const section = keys.includes(page as Kind) ? sections[page as Kind] : undefined
+  const settingsPage = settingPages.includes(page as SettingPage) ? settingTitle(page as SettingPage) : undefined
 
   async function perform(action: () => Promise<unknown>, success: string) {
     if (working) return
@@ -297,16 +304,16 @@ function App() {
   const emptyTitle = filtered ? '没有找到匹配的记录' : page === 'photo' ? '相册还是空的' : page === 'memory' ? '写下第一篇手账' : '这里还没有记录'
   const clearFilters = () => { setSearch(''); setCategory(''); setFavorite(false) }
 
-  return <div className="shell" data-period={period}>
+  return <div className="shell" data-period={period} data-wallpaper-ink={showWallpaper ? ink : undefined} style={glassStyle(wallpaper)}>
+    {showWallpaper && <WallpaperImage value={wallpaper} url={wallpaperUrl} ink={ink}/>}
     <header className="mast"><a className="brand" href="#home"><Flower2/> 知遥的小屋</a><a href="#me" aria-label="个人设置"><Settings size={20}/></a></header>
-    <nav className="dock" data-active={active} aria-label="小屋导航"><span ref={lens} className="dock-lens" aria-hidden="true"/>{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={19}/>{title}</a>)}</nav>
+    <nav className="dock" data-active={active} aria-label="小屋导航"><span ref={lens} className="dock-lens" aria-hidden="true"/>{nav.map(({ key, title, icon: Icon }) => <a key={key} href={'#' + key} aria-current={active === key ? 'location' : undefined}><Icon size={20} strokeWidth={active === key ? 2.1 : 1.65}/>{title}</a>)}</nav>
     <div className="workspace">
       <main className="main" id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
         {page === 'home' && <>
           <div className="welcome"><div><p className="dayline"><LightIcon size={17}/>{now.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' })}</p><h1>{period}，{nickname.trim() || defaultNickname}<span>。</span></h1></div>{dragon && <Dragon/>}</div>
-          <h2 className="rooms-title">探索小屋</h2>
-          <div className="rooms">
+          <div className="rooms" aria-label="探索小屋">
             {roomOrder.map(key => {
               const { title, icon: Icon, color } = sections[key]
               const count = entries.filter(entry => entry.kind === key).length
@@ -321,23 +328,37 @@ function App() {
           <button className="button quick-note" disabled={!ready} onClick={() => setEditor({ kind: 'memory' })}><PenLine size={16}/> 写一笔</button>
         </>}
         {page === 'me' && <>
-          <div className="page-heading"><h1>我的小屋</h1></div>
-          <div className="preferences">
-            <label className="setting-row">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label>
-            <fieldset className="theme-picker">
-              <legend>外观主题</legend>
-              <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
-                <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
-                <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>
-                <span>{label}</span>
-              </label>)}</div>
-            </fieldset>
-            <label className="setting-row">显示小龙伙伴<input className="switch" type="checkbox" role="switch" checked={dragon} onChange={event => setDragon(event.target.checked)}/></label>
-            <label className="setting-row">高级动效<input className="switch" type="checkbox" role="switch" checked={advancedMotion} onChange={event => setAdvancedMotion(event.target.checked)}/></label>
-          </div>
-          <h2 className="rooms-title">数据管理</h2>
-          <a className="management-link" href="#backup"><Download size={20}/> 数据备份 <ChevronRight size={17}/></a>
+          <div className="page-heading"><h1>设置</h1></div>
+          <SettingsIndex/>
         </>}
+        {settingsPage && <>
+          <a className="settings-back" href="#me"><ChevronLeft size={18}/> 设置</a>
+          {page !== 'backup' && <div className="page-heading"><h1>{settingsPage}</h1></div>}
+        </>}
+        {page === 'profile' && <label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label>}
+        {page === 'appearance' && <fieldset className="theme-picker">
+          <legend>主题预览</legend>
+          <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
+            <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
+            <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>
+            <span>{label}</span>
+          </label>)}</div>
+          {wallpaper.image && <p className="settings-copy">应用壁纸的页面优先使用壁纸的文字与图标颜色设置。</p>}
+        </fieldset>}
+        {page === 'wallpaper' && (ready ? <WallpaperEditor initial={wallpaper} ready={ready} onSave={async value => {
+          await saveWallpaper(value)
+          setWallpaper(value)
+          setNotice('外观已保存')
+        }}/> : <p role="status">正在读取外观设置…</p>)}
+        {page === 'interaction' && <label className="setting-row settings-control">高级动效<input className="switch" type="checkbox" role="switch" checked={advancedMotion} onChange={event => setAdvancedMotion(event.target.checked)}/></label>}
+        {page === 'companion' && <label className="setting-row settings-control">显示小龙伙伴<input className="switch" type="checkbox" role="switch" checked={dragon} onChange={event => setDragon(event.target.checked)}/></label>}
+        {page === 'storage' && <StorageEstimate/>}
+        {page === 'privacy' && <div className="settings-detail">
+          <p>照片、壁纸原图和记录存放在当前站点的 IndexedDB。昵称、主题及动效偏好保存在同一浏览器的本地存储。</p>
+          <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
+          <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
+        </div>}
+        {page === 'about' && <div className="settings-detail"><p>知遥的小屋 · V1.2</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <div className="page-heading" data-room={page}><div><h1>{section.title}</h1><p>{section.description}</p></div>{section.action && (!ready || pageEntries.length > 0) && <button className="button primary" disabled={!ready} onClick={() => setEditor({ kind: page as Kind })}><Plus size={19}/>{section.action}</button>}</div>
           {page !== 'role' && pageEntries.length > 0 && <div className="toolbar">
@@ -356,10 +377,11 @@ function App() {
           </div>}
         </>}
         {page === 'backup' && <>
-          <div className="page-heading" data-room="backup"><div><h1>数据备份</h1><p>把小屋的照片、档案与回忆随身带走</p></div></div>
+          <div className="page-heading" data-room="backup"><div><h1>备份与恢复</h1><p>把小屋的照片、档案与回忆随身带走</p></div></div>
           <div className="backup-grid">
-            <article className="feature rose"><span className="feature-icon"><Download size={24}/></span><h3>导出备份</h3><p>下载包含原图和文字的 JSON 文件。请将文件存放在安全的位置。</p><button className="button primary" disabled={!ready || working} onClick={() => perform(async () => {
-              const raw = await exportBackup(await list())
+            <article className="feature rose"><span className="feature-icon"><Download size={24}/></span><h3>导出备份</h3><p>下载包含原图、文字和壁纸设置的 JSON 文件。请将文件存放在安全的位置。</p><button className="button primary" disabled={!ready || working} onClick={() => perform(async () => {
+              const [records, appearance] = await Promise.all([list(), getWallpaper()])
+              const raw = await exportBackup(records, appearance ?? defaultWallpaper)
               const url = URL.createObjectURL(new Blob([raw], { type: 'application/json' }))
               const link = document.createElement('a')
               link.href = url
@@ -370,7 +392,7 @@ function App() {
             <article className="feature lavender"><span className="feature-icon"><Upload size={24}/></span><h3>导入备份</h3><p>将备份合并到当前浏览器。编号相同的记录会更新为备份中的版本。</p><button className="button secondary" disabled={!ready || working} onClick={() => importInput.current?.click()}><Upload size={17}/> 选择备份文件</button>
               <input hidden type="file" accept=".json,application/json" ref={importInput} onChange={event => {
                 const file = event.target.files?.[0]; event.target.value = ''
-                if (file) void perform(async () => setPendingBackup(readBackup(await file.text())), '备份格式验证通过')
+                if (file) void perform(async () => setPendingBackup(readFullBackup(await file.text())), '备份格式验证通过')
               }}/></article>
           </div>
           <p className="backup-note">更换设备、浏览器或网址前，请先导出备份。清理站点数据可能会移除小屋的内容。</p>
@@ -385,8 +407,8 @@ function App() {
       <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setDeleting(undefined)}>取消</button><button className="button danger" disabled={working} onClick={() => perform(async () => { await remove(deleting.id); await refresh(); setDeleting(undefined) }, '已删除')}>删除</button></div>
     </Modal>}
     {pendingBackup && <Modal title="导入备份？" onClose={() => { if (!working) setPendingBackup(undefined) }}>
-      <p>备份包含 {pendingBackup.length} 条记录。编号相同的记录将以备份内容为准。</p>
-      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await save(pendingBackup); await refresh(); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>
+      <p>备份包含 {pendingBackup.entries.length} 条记录。编号相同的记录将以备份内容为准。{pendingBackup.wallpaper && ' 此备份也会恢复壁纸和玻璃设置。'}</p>
+      <div className="dialog-actions"><button className="button secondary" disabled={working} onClick={() => setPendingBackup(undefined)}>取消</button><button className="button primary" disabled={working} onClick={() => perform(async () => { await restoreBackup(pendingBackup); await refresh(); setPendingBackup(undefined) }, '备份已导入')}>确认导入</button></div>
     </Modal>}
   </div>
 }
