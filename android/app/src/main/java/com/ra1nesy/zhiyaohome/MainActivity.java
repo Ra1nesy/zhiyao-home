@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         SplashScreen splash = SplashScreen.installSplashScreen(this);
         registerPlugin(LocalDocuments.class);
+        registerPlugin(DisplayGeometry.class);
         super.onCreate(savedInstanceState);
         splash.setOnExitAnimationListener(provider -> {
             View view = provider.getView();

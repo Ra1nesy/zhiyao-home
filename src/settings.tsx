@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Archive, ChevronRight, Database, Dog, House, Image, Info, Palette, Shield, Sparkles, UserRound } from 'lucide-react'
+import { Glass } from './appearance-ui'
+import { studyRoutes } from './study/center'
+import type { Study } from './study/model'
+import { Archive, CalendarDays, ChevronRight, Clock3, Download, GraduationCap, Database, Dog, House, Image, Info, Palette, Shield, Sparkles, UserRound } from 'lucide-react'
 
 const groups = [
   [
@@ -15,18 +18,46 @@ const groups = [
     { id: 'backup', title: '备份与恢复', icon: Archive },
     { id: 'privacy', title: '隐私与安全', icon: Shield },
   ],
-  [{ id: 'about', title: '关于小屋', icon: Info }],
+  [{ id: 'version', title: '版本信息', icon: Info }, { id: 'about', title: '关于小屋', icon: Info }],
 ] as const
 
 export type SettingPage = typeof groups[number][number]['id']
 export const settingPages = groups.flatMap(group => group.map(item => item.id))
 export const settingTitle = (page: SettingPage) => groups.flatMap(group => [...group]).find(item => item.id === page)?.title
 
-export function SettingsIndex({ summaries }: { summaries: Partial<Record<SettingPage, string>> }) {
+const academic = [
+  { id: 'study-term', icon: GraduationCap },
+  { id: 'study-periods', icon: Clock3 },
+  { id: 'study-calendar', icon: CalendarDays },
+  { id: 'study-data', icon: Download },
+] as const
+
+export function SettingsIndex({ summaries, study }: { summaries: Partial<Record<SettingPage, string>>; study: Study }) {
+  const [advanced, setAdvanced] = useState(() => sessionStorage.getItem('zhiyao-learning-advanced') === 'open')
+  function group(index: number, heading: string) {
+    return <section className="settings-section"><h2>{heading}</h2><Glass as="div" className="settings-group">
+      {groups[index].map(({ id, title, icon: Icon }) => <a href={'#' + id} key={id}>
+        <Icon size={19}/><span>{title}</span>{summaries[id] && <small>{summaries[id]}</small>}<ChevronRight size={16}/>
+      </a>)}
+    </Glass></section>
+  }
+  const academicSummaries = [study.term.name || '当前学期', study.term.periods.length + ' 节']
   return <div className="settings-index">
-    {groups.map((group, index) => <div className="settings-group" key={index}>
-      {group.map(({ id, title, icon: Icon }) => <a href={'#' + id} key={id}><Icon size={19}/><span>{title}</span>{summaries[id] && <small>{summaries[id]}</small>}<ChevronRight size={16}/></a>)}
-    </div>)}
+    {group(0, '个人与个性化')}
+    <section className="settings-section"><h2>学习设置</h2><Glass as="div" className="settings-group">
+      {academic.map(({ id, icon: Icon }, index) => <a key={id} href={'#' + id}><Icon size={19}/><span>{studyRoutes[id]}</span>
+        {academicSummaries[index] && <small>{academicSummaries[index]}</small>}<ChevronRight size={16}/>
+      </a>)}
+      <details className="advanced-settings" open={advanced} onToggle={event => {
+        const open = event.currentTarget.open
+        setAdvanced(open)
+        sessionStorage.setItem('zhiyao-learning-advanced', open ? 'open' : 'closed')
+      }}><summary>高级学习工具<ChevronRight size={16}/></summary>
+        {(['study-dates', 'study-stats', 'study-sites'] as const).map(id => <a key={id} href={'#' + id}>{studyRoutes[id]}<ChevronRight size={16}/></a>)}
+      </details>
+    </Glass></section>
+    {group(1, '数据与安全')}
+    {group(2, '关于')}
   </div>
 }
 

@@ -40,3 +40,8 @@ export function setDarkSystemBars(dark: boolean) {
 export function tapHaptic() {
   if (android) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
 }
+
+const displayGeometry = registerPlugin<{
+  read(): Promise<{ top?: number; right?: number; bottom?: number; left?: number; radius?: number; keyboard?: boolean; ime?: number }>
+}>('DisplayGeometry')
+export const readDisplayGeometry = () => displayGeometry.read()

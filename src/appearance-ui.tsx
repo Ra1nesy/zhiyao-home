@@ -1,7 +1,7 @@
 import { createElement, useEffect, useId, useRef, useState } from 'react'
-import type { ComponentPropsWithRef, CSSProperties, ReactNode } from 'react'
+import type { ComponentPropsWithRef, CSSProperties, PointerEvent, ReactNode } from 'react'
 import { Check, ChevronDown, ChevronLeft, RotateCcw, X } from 'lucide-react'
-import { liftDialog } from './motion'
+import { liftDialog, motionEnabled, settleDialog } from './motion'
 
 type SurfaceTag = 'a' | 'div' | 'dialog' | 'nav' | 'section'
 export function Glass<T extends SurfaceTag>({ as, className = '', ...props }: { as: T } & ComponentPropsWithRef<T>) {
@@ -82,4 +82,54 @@ export function SwitchRow({ label, checked, onChange }: {
   return <label className="setting-row settings-control">
     {label}<input className="switch" type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)}/>
   </label>
+}
+
+export function Modal({ children, title, onClose, wide = false, className = '' }: { children: ReactNode; title: string; onClose: () => void; wide?: boolean; className?: string }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const headingId = useId()
+  const drag = useRef<{ id: number; start: number; offset: number; time: number } | undefined>(undefined)
+  useEffect(() => {
+    const dialog = ref.current
+    if (!dialog) return
+    dialog.showModal()
+    const animation = wide ? undefined : liftDialog(dialog)
+    return () => animation?.cancel()
+  }, [])
+
+  function beginDrag(event: PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0 || !ref.current) return
+    ref.current.getAnimations().forEach(animation => animation.cancel())
+    drag.current = { id: event.pointerId, start: event.clientY, offset: 0, time: event.timeStamp }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function moveDrag(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (!current || current.id !== event.pointerId || !ref.current) return
+    current.offset = Math.max(0, event.clientY - current.start)
+    if (motionEnabled()) ref.current.style.transform = `translateY(${current.offset}px)`
+  }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const current = drag.current
+    if (!current || current.id !== event.pointerId || !ref.current) return
+    drag.current = undefined
+    const { offset, time } = current
+    if (event.type === 'pointerup' && (offset > 105 || (offset > 42 && offset / Math.max(1, event.timeStamp - time) > .65))) {
+      onClose()
+      ref.current?.style.removeProperty('transform')
+    } else {
+      settleDialog(ref.current, offset)
+    }
+  }
+
+  return <Glass as="dialog" ref={ref} aria-labelledby={headingId} className={wide ? 'wide ' + className : className} onCancel={event => { event.preventDefault(); onClose() }}
+    onClick={event => { if (event.target === ref.current) onClose() }}>
+    <div className="dialog-grip" aria-hidden="true" onPointerDown={beginDrag} onPointerMove={moveDrag}
+      onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}/>
+    <div className="dialog-body">
+      <header className="dialog-head"><h2 id={headingId}>{title}</h2><button type="button" className="icon-button" aria-label="关闭" onClick={onClose}><X size={21}/></button></header>
+      {children}
+    </div>
+  </Glass>
 }

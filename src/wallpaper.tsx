@@ -103,10 +103,19 @@ const geometry = (points: Map<number, Point>) => {
 }
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
+const editorTabs = [{ value:'position', label:'位置' }, { value:'picture', label:'画面' }, { value:'material', label:'材质' }] as const
+const adjustments = {
+  position: ['zoom', 'x', 'y'],
+  picture: ['blur', 'brightness', 'shade'],
+  material: ['glass', 'frost'],
+}
+type EditorTab = typeof editorTabs[number]['value']
+
 export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }: {
   value: Wallpaper; onChange: (value: Wallpaper) => void; onSave: (wallpaper: Wallpaper) => Promise<void>
   onCancel: () => void; imageRef: RefObject<HTMLImageElement | null>
 }) {
+  const [tab, setTab] = useState<EditorTab>('picture')
   const [expanded, setExpanded] = useState(true)
   const [positioning, setPositioning] = useState(false)
   const [undo, setUndo] = useState<Wallpaper[]>([])
@@ -177,7 +186,7 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
       }}
       onPointerMove={move}
       onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>}
-    <Glass as="section" className="wallpaper-sheet" aria-label="壁纸编辑器">
+    <Glass as="section" className="wallpaper-sheet" aria-busy={busy} aria-label="壁纸编辑器">
       <header className="sheet-heading">
         <button className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
         <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(open => !open) }}>
@@ -190,9 +199,10 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
         <button className="button secondary" onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(true) }}>锁定位置</button>
       </div>}
       <div className="wallpaper-controls" hidden={!expanded}>
+        <Segments label="壁纸参数" value={tab} options={editorTabs} onChange={setTab}/>
         <div className="wallpaper-actions">
-          <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/> 选择本地图片</button>
-          <button className="button secondary" disabled={!value.image || busy} onClick={() => { setPositioning(true); setExpanded(false) }}>调整位置</button>
+          {tab === 'picture' && <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/> 选择本地图片</button>}
+          {tab === 'position' && <button className="button secondary" disabled={!value.image || busy} onClick={() => { setPositioning(true); setExpanded(false) }}>调整位置</button>}
           <button className="button secondary" disabled={!undo.length || busy} onClick={() => {
             const previous = undo.at(-1)
             if (previous) { update(previous, false); setUndo(stack => stack.slice(0,-1)) }
@@ -215,18 +225,18 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
             finally { URL.revokeObjectURL(source); setBusy(false) }
           }}/>
         </div>
-        <ChoiceMenu label="页面背景" value={value.contentSurface ?? value.scope} options={backgrounds} onChange={background => {
+        {tab === 'picture' && <><ChoiceMenu label="页面背景" value={value.contentSurface ?? value.scope} options={backgrounds} onChange={background => {
           if (background === 'solid' || background === 'glass') update({ ...latest.current, scope: 'home', contentSurface: background })
           else update({ ...latest.current, scope: background, contentSurface: undefined })
         }}/>
         {value.contentSurface === 'solid' && <Segments label="内容页颜色" value={value.contentTone ?? 'theme'} options={tones}
           onChange={contentTone => update({ ...latest.current, contentTone })}/>}
-        <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>
-        <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/>
+        <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/></>}
+        {tab === 'material' && <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>}
         <div onPointerDownCapture={event => {
           if ((event.target as Element).matches('input[type=range]')) { remember(); rangeEdit.current = true }
         }} onPointerUpCapture={() => { rangeEdit.current = false }} onPointerCancelCapture={() => { rangeEdit.current = false }}>
-          {sliders.map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
+          {sliders.filter(({ key }) => adjustments[tab].includes(key)).map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
             min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
             onChange={setting => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>)}
         </div>
