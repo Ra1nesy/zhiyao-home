@@ -1,0 +1,42 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import 'fake-indexeddb/auto'
+import { exportBackup, list, readBackup, remove, save } from '../src/data.ts'
+
+test('初始化角色、保存资料、备份原图、合并与删除', async () => {
+  const defaults = await list()
+  assert.deepEqual(defaults.map(entry => entry.title), ['女朋友', '妈妈系', '年上姐姐', '女王'])
+  const bytes = new Uint8Array([255, 216, 2, 7, 255, 217])
+  const photo = {
+    id: 'photo-1', kind: 'photo', title: '春日写真', detail: '花园里', category: '春日',
+    favorite: true, updated: 20, image: new Blob([bytes], { type: 'image/jpeg' }),
+  }
+  const memory = { id: 'memory-1', kind: 'memory', title: '散步', detail: '第一行\n第二行', category: '', favorite: false, updated: 21 }
+  await save([{ ...defaults[0], title: '我的角色' }, photo, memory])
+  const raw = await exportBackup(await list())
+  const restored = readBackup(raw)
+  const restoredPhoto = restored.find(entry => entry.id === photo.id)
+  assert.equal(restoredPhoto.image.type, 'image/jpeg')
+  assert.deepEqual(new Uint8Array(await restoredPhoto.image.arrayBuffer()), bytes)
+  assert.equal(restoredPhoto.favorite, true)
+  assert.equal(restoredPhoto.category, '春日')
+  await remove(memory.id)
+  assert.equal((await list()).some(entry => entry.id === memory.id), false)
+  await save(restored)
+  await save(restored)
+  const entries = await list()
+  assert.deepEqual({ ...entries.find(entry => entry.id === memory.id), image: undefined }, { ...memory, image: undefined })
+  assert.equal(entries.find(entry => entry.id === defaults[0].id).title, '我的角色')
+  assert.equal(entries.length, 6)
+})
+
+test('拒绝损坏的备份、重复编号以及缺失原图', () => {
+  const record = { id: 'example', kind: 'memory', title: '手账', detail: '', category: '', favorite: false, updated: 0 }
+  const backup = records => JSON.stringify({ version: 1, records })
+  assert.throws(() => readBackup('{'))
+  assert.throws(() => readBackup('{"version":2,"records":[]}'), /备份格式/)
+  assert.throws(() => readBackup(backup([record, record])), /重复/)
+  assert.throws(() => readBackup(backup([{ ...record, kind: 'photo' }])), /缺少图片/)
+  assert.throws(() => readBackup(backup([{ ...record, image: 'data:image/svg+xml;base64,AAAA' }])), /不支持/)
+  assert.throws(() => readBackup(backup([{ ...record, id: 'role-0' }])), /编号无效/)
+})
