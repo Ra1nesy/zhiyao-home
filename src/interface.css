@@ -593,3 +593,224 @@
     border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
   }
 }
+
+/* Liquid canvas, pass 2.
+   Secondary pages and editors share one island: grouped cards, inset fields, toolbars. */
+.shell .secondary-page {
+  display: block;
+}
+.shell .secondary-page .page-title {
+  margin-bottom: 6px;
+}
+.shell .settings-section {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.shell .settings-section > h2,
+.shell .segments > legend,
+.shell .theme-picker > legend {
+  margin: 0;
+  padding-inline: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .02em;
+}
+
+.shell .form-group,
+.shell .secondary-page .settings-detail,
+.shell .secondary-page > p,
+.shell .theme-picker,
+.shell .secondary-page .page-empty,
+.shell .secondary-page .glass.toolbar,
+.shell .secondary-page .batch-toolbar,
+.shell .backup-grid .feature,
+.shell .backup-note {
+  border-radius: var(--radius-surface);
+  border: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  background:
+    linear-gradient(165deg, color-mix(in srgb, white 28%, transparent), transparent 42%),
+    color-mix(in srgb, var(--glass) 86%, var(--surface));
+  box-shadow: inset 0 1px 0 var(--edge-sheen, #ffffffb0);
+}
+
+.shell .form-group {
+  gap: 10px;
+  margin: 0;
+  padding: 14px 14px 16px;
+}
+.shell .form-group > legend {
+  padding: 0 2px 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.shell :is(.form-group, .record-editor) :is(input:not([type="checkbox"]):not([type="range"]):not([type="radio"]):not([type="file"]), select, textarea) {
+  border-color: transparent;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--soft) 78%, var(--surface));
+  min-height: 48px;
+}
+.shell .form-group textarea {
+  min-block-size: 112px;
+  line-height: 1.55;
+}
+
+.shell .secondary-page .settings-detail,
+.shell .secondary-page > p,
+.shell .theme-picker {
+  max-width: 650px;
+  margin: 0 0 14px;
+  padding: 6px 16px;
+  color: var(--text);
+  line-height: 1.6;
+}
+.shell .secondary-page .settings-detail p,
+.shell .secondary-page .settings-copy,
+.shell .secondary-page > p {
+  margin: 0;
+  padding-block: 12px;
+  color: var(--text);
+}
+.shell .secondary-page .settings-detail p + p,
+.shell .secondary-page .settings-copy {
+  box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--line) 88%, transparent);
+}
+.shell .theme-picker {
+  padding: 14px;
+}
+.shell .theme-picker > legend {
+  padding-inline: 4px;
+}
+.shell .theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.shell .theme-choice {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  margin: 0;
+  padding: 8px 6px 10px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--soft) 62%, transparent);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.shell .theme-choice:has(:checked) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.shell .theme-swatch {
+  width: 100%;
+  height: 52px;
+  border-radius: 14px;
+}
+
+.shell .storage-metrics {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  margin: 4px 0 2px;
+}
+.shell .storage-metrics > div {
+  padding: 12px 2px;
+  background: none;
+  border-radius: 0;
+}
+.shell .storage-metrics > div + div {
+  box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--line) 88%, transparent);
+}
+.shell .storage-metrics dd {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -.03em;
+}
+.shell .secondary-page .settings-detail > .button {
+  margin: 8px 0 12px;
+}
+
+.shell .backup-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr;
+  margin-top: 4px;
+}
+.shell .backup-grid .feature {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  padding: 18px;
+  box-shadow: inset 0 1px 0 var(--edge-sheen, #ffffffb0);
+}
+.shell .backup-grid .feature h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+.shell .backup-grid .feature p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.shell .backup-grid .feature .button {
+  justify-self: start;
+  margin-top: 8px;
+}
+.shell .backup-grid .feature-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--soft) 80%, var(--accent));
+}
+.shell .backup-note {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.shell .secondary-page .page-empty {
+  min-height: 240px;
+  margin-top: 8px;
+  padding: 28px 18px;
+  border-style: dashed;
+}
+.shell .secondary-page .page-empty h2 {
+  font-size: 18px;
+  font-weight: 680;
+  letter-spacing: -.02em;
+}
+
+.shell .secondary-page .glass.toolbar,
+.shell .secondary-page .batch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 8px;
+}
+.shell .secondary-page .glass.toolbar .search {
+  flex: 1 1 180px;
+  max-width: none;
+  min-height: 40px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--soft) 76%, transparent);
+}
+.shell .secondary-page .batch-toolbar > span {
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--soft) 80%, transparent);
+  font-weight: 650;
+}
+
+@media (min-width: 760px) {
+  .shell .backup-grid { grid-template-columns: 1fr 1fr; }
+}
