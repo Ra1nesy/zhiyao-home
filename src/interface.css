@@ -1064,7 +1064,7 @@
 .shell .menu-choice small { color: var(--muted); font-size: 13px; font-weight: 400; }
 .shell .choice-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 
-.sheet-title { text-align: center; font-size: 16px; font-weight: 650; }
+.sheet-title { text-align: center; font-size: 16px; font-weight: 650; white-space: nowrap; }
 .wallpaper-group { display: grid; gap: 8px; margin: 0 0 16px; }
 .wallpaper-group h3 { margin: 2px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .wallpaper-group > p { margin: 0 2px; color: var(--muted); font-size: 14px; line-height: 1.5; }
@@ -1089,4 +1089,158 @@
     color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .16 + 76%), transparent);
   -webkit-backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
   backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+}
+
+/* Secondary forms are one glass surface. Titles, labels, fields, and helper
+   text stay on that surface, so wallpaper ink never recolors them. */
+.shell .secondary-page :is(.form-group, .segments:not(.sliding-segments), .settings-section),
+.shell .secondary-page .term-editor:has(.form-group + .form-group) > .study-sub,
+.shell .secondary-page .term-editor:has(.form-group + .form-group) > .action-bar {
+  border: 1px solid var(--glass-edge, var(--line));
+  border-radius: var(--radius-surface);
+  background:
+    linear-gradient(165deg, var(--glass-sparkle), transparent 42%),
+    color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .16 + 76%), transparent);
+  box-shadow: inset 0 1px 0 var(--edge-sheen), inset 0 -1px 0 var(--edge-return);
+  -webkit-backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+  backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+}
+.shell[data-wallpaper-ink] .secondary-page :is(.form-group, .segments:not(.sliding-segments), .settings-section),
+.shell[data-wallpaper-ink] .secondary-page .term-editor:has(.form-group + .form-group) > .study-sub,
+.shell[data-wallpaper-ink] .secondary-page .term-editor:has(.form-group + .form-group) > .action-bar {
+  background:
+    linear-gradient(165deg, var(--glass-sparkle), transparent 46%),
+    color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .46 + 8%), transparent);
+}
+.shell:is([data-material="solid"], [data-lite="true"]) .secondary-page :is(.form-group, .segments:not(.sliding-segments), .settings-section),
+.shell:is([data-material="solid"], [data-lite="true"]) .secondary-page .term-editor:has(.form-group + .form-group) > :is(.study-sub, .action-bar) {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .secondary-page .form-group {
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 14px 14px 16px;
+}
+.shell .secondary-page .form-group > legend,
+.shell .secondary-page .segments > legend,
+.shell .secondary-page .settings-section > h2 {
+  display: block;
+  float: none;
+  width: auto;
+  margin: 0;
+  padding: 0 2px 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  text-shadow: none;
+}
+.shell .secondary-page .form-group :is(label, p, .study-sub) {
+  color: var(--text);
+  text-shadow: none;
+}
+.shell .secondary-page .form-group .study-sub,
+.shell .secondary-page .form-group > p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: .82;
+}
+.shell .secondary-page .segments:not(.sliding-segments) {
+  margin: 0 0 12px;
+  padding: 12px 14px 14px;
+}
+.shell .secondary-page .segments:not(.sliding-segments) > div { margin: 0; }
+.shell .secondary-page .settings-section {
+  margin: 0 0 12px;
+  padding: 12px 14px 8px;
+}
+.shell:not([data-material="solid"]):not([data-lite="true"]) .secondary-page .settings-section > .glass.settings-group {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .secondary-page .term-editor:not(:has(.form-group + .form-group)) {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--glass-edge, var(--line));
+  border-radius: var(--radius-surface);
+  background:
+    linear-gradient(165deg, var(--glass-sparkle), transparent 42%),
+    color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .16 + 76%), transparent);
+  box-shadow: inset 0 1px 0 var(--edge-sheen), inset 0 -1px 0 var(--edge-return);
+  -webkit-backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+  backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+}
+.shell[data-wallpaper-ink] .secondary-page .term-editor:not(:has(.form-group + .form-group)) {
+  background:
+    linear-gradient(165deg, var(--glass-sparkle), transparent 46%),
+    color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .46 + 8%), transparent);
+}
+.shell:is([data-material="solid"], [data-lite="true"]) .secondary-page .term-editor:not(:has(.form-group + .form-group)) {
+  background: var(--surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .secondary-page .term-editor:not(:has(.form-group + .form-group)) :is(.form-group, .action-bar) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .secondary-page dialog .form-group {
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.shell .secondary-page .term-editor:has(.form-group + .form-group) { padding-bottom: 76px; }
+.shell .secondary-page .term-editor:has(.form-group + .form-group) > .study-sub {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+}
+.shell .secondary-page .term-editor:has(.form-group + .form-group) > .action-bar {
+  position: sticky;
+  z-index: 2;
+  bottom: max(8px, var(--safe-bottom));
+  justify-content: flex-end;
+  margin-top: 4px;
+  padding: 10px 12px;
+}
+.shell[data-wallpaper-ink] .page-heading p {
+  color: var(--wallpaper-fg);
+  text-shadow: 0 0 1px var(--wallpaper-edge), 0 1px 2px var(--wallpaper-edge), 0 0 12px var(--wallpaper-edge);
+}
+.shell[data-wallpaper-ink] .settings-section > h2 {
+  color: var(--wallpaper-fg);
+  text-shadow: 0 0 1px var(--wallpaper-edge), 0 1px 2px var(--wallpaper-edge), 0 0 10px var(--wallpaper-edge);
+}
+.shell[data-wallpaper-ink] .secondary-page .settings-section > h2 {
+  color: var(--text);
+  text-shadow: none;
+}
+.shell[data-wallpaper-ink] .page-empty {
+  color: var(--wallpaper-fg);
+  text-shadow: 0 0 1px var(--wallpaper-edge), 0 1px 2px var(--wallpaper-edge), 0 0 12px var(--wallpaper-edge);
+}
+.shell[data-wallpaper-ink] .page-empty :is(h2, p) { color: var(--wallpaper-fg); }
+.shell[data-wallpaper-ink] .page-empty > span {
+  color: var(--text);
+  text-shadow: none;
+  background: color-mix(in srgb, var(--glass-tint, #fff) 82%, transparent);
 }
