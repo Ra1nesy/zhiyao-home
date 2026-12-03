@@ -134,7 +134,7 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
     } catch (err) { setError(message(err)); setBusy(false) }
   }
   return <Modal title={entry ? '编辑 · ' + entry.title : sections[kind].action} onClose={() => { if (!busy) onClose() }}>
-    <form className="record-editor" onSubmit={submit}>
+    <form className="record-editor" data-kind={kind} onSubmit={submit}>
       <FormGroup title={kind === 'memory' ? '记忆资料' : '基本资料'}>
       <InputField label={kind === 'memory' ? '标题' : gallery && !entry ? '名称（可选）' : '名称'}
         name="title" defaultValue={entry?.title} required={!gallery || Boolean(entry)} maxLength={120} placeholder={gallery && !entry ? '留空时使用文件名' : '给它取个名字'}/>
