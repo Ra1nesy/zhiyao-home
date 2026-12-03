@@ -929,13 +929,23 @@
 }
 .family-cover svg { width: 28px; height: 28px; }
 .family-caption > svg, .family-room > svg { width: 18px; height: 18px; }
-.shell :is(.family-room, .family-album, .settings-index .settings-group a) {
+.shell :is(.family-room, .family-album, .settings-group :is(a, button.settings-choice)) {
   transition: scale var(--time-return) var(--ease-spring), background-color var(--time-return) var(--ease-continue);
 }
-.shell :is(.family-room, .family-album, .settings-index .settings-group a):active { scale: .985; }
+.shell :is(.family-room, .family-album, .settings-group :is(a, button.settings-choice)):active { scale: .985; }
 
-.shell[data-deep="false"] .page-empty { gap: 8px; }
-.shell[data-deep="false"] .page-empty > span {
+.shell .page-empty,
+.shell .secondary-page .page-empty {
+  gap: 8px;
+  min-height: 0;
+  margin-top: 28px;
+  padding: 8px 12px 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+.shell .page-empty > span {
   display: grid;
   place-items: center;
   width: 52px;
@@ -945,15 +955,79 @@
   color: var(--muted);
   background: color-mix(in srgb, var(--soft) 62%, var(--surface));
 }
-.shell[data-deep="false"] .page-empty > span svg { width: 22px; height: 22px; }
-.shell[data-deep="false"] .page-empty h2 {
+.shell .page-empty > span svg { width: 22px; height: 22px; }
+.shell .page-empty h2 {
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -.02em;
 }
-.shell[data-deep="false"] .page-empty p { margin: 0; font-size: 14px; line-height: 1.55; }
+.shell .page-empty p { margin: 0; font-size: 14px; line-height: 1.55; }
 
 @media (min-width: 761px) {
   .shell .dock { width: min(468px, calc(100% - 48px)); }
   .shell .dock a { letter-spacing: 0; white-space: nowrap; font-size: 13px; }
 }
+
+/* Shared radius scale. The phone nav keeps the shape that follows the screen corner.
+   pill: capsules and round controls. sheet 34: sheets and dialogs.
+   surface 26: cards. control 16: fields, slots, and covers inset inside a card. */
+.shell :is(
+  .home-widget.widget-overview, .family-album, .family-room, .settings-profile, .settings-group,
+  .study-grid, .journal-card, .memo-note, .todo-progress, .todo-group-items,
+  .role-dossier, .outfit-card, .feature, .backup-note, .glass.toolbar, .batch-toolbar
+) { border-radius: var(--radius-surface); }
+.shell :is(dialog:not(.wide), .home-edit-panel, .wallpaper-sheet) { border-radius: var(--radius-sheet); }
+.shell :is(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select, textarea, .study-slot, .study-course, .study-day[aria-current="date"],
+  .family-cover, .record-image, .image-picker-preview, .error, .theme-swatch
+) { border-radius: var(--radius-control); }
+.shell :is(.button, .segments > div, .sliding-segments > div, .search, .toast) { border-radius: var(--radius-pill); }
+.shell :is(.segments, .sliding-segments) label:has(:checked) { border-radius: var(--radius-pill); }
+.shell :is(.icon-button, .back-control, .journal-add, .page-empty > span, .switch) { border-radius: 50%; }
+
+.shell .secondary-page .page-heading h1 { font-size: clamp(26px, 6.2vw, 32px); }
+.shell .secondary-page .page-title:has(.back-control) { align-items: center; }
+.shell .secondary-page .page-title:has(.back-control) .page-heading { margin-top: 0; min-height: 44px; }
+
+.shell .settings-group button.settings-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 45px;
+  margin: 0;
+  padding: 7px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 450;
+  text-align: start;
+  cursor: pointer;
+}
+.shell .settings-group button.settings-choice small {
+  max-width: 112px;
+  overflow: hidden;
+  color: var(--muted);
+  text-align: end;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shell .settings-group button.settings-choice svg { justify-self: end; color: var(--muted); }
+.shell .settings-group > :is(a, button.settings-choice, label, summary) + :is(a, button.settings-choice, label, summary) {
+  box-shadow: inset 0 .5px 0 color-mix(in srgb, var(--line) 88%, transparent);
+}
+
+.shell dialog.theme-sheet { width: min(400px, calc(100% - 32px)); }
+.shell .menu-choice span { display: grid; gap: 2px; min-width: 0; text-align: start; }
+.shell .menu-choice b { font-weight: 620; }
+.shell .menu-choice small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.shell .choice-note { margin: 10px 2px 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+.sheet-title { text-align: center; font-size: 16px; font-weight: 650; }
+.wallpaper-group { display: grid; gap: 8px; margin: 0 0 16px; }
+.wallpaper-group h3 { margin: 2px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.wallpaper-group > p { margin: 0 2px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.wallpaper-group .wallpaper-actions { margin-bottom: 0; }

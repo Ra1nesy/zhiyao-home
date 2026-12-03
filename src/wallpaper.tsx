@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent, RefObject } from 'react'
-import { ChevronDown, ChevronUp, ImagePlus, RotateCcw } from 'lucide-react'
+import { ImagePlus, RotateCcw } from 'lucide-react'
 import { supportsImage } from './data'
 import { backgrounds, defaultWallpaper, materials, wallpaperRanges } from './wallpaper-model'
 import type { Adjustment, Wallpaper } from './wallpaper-model'
@@ -83,6 +83,22 @@ export function WallpaperImage({ value, url, ink, visible, imageRef, softened }:
   </div>
 }
 
+function SliderGroup({ keys, value, onEditStart, onEditEnd, onChange }: {
+  keys: readonly Adjustment[]
+  value: Wallpaper
+  onEditStart: () => void
+  onEditEnd: () => void
+  onChange: (key: Adjustment, setting: number) => void
+}) {
+  return <div onPointerDownCapture={event => {
+    if ((event.target as Element).matches('input[type=range]')) onEditStart()
+  }} onPointerUpCapture={onEditEnd} onPointerCancelCapture={onEditEnd}>
+    {sliders.filter(({ key }) => keys.includes(key)).map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
+      min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
+      onChange={setting => onChange(key, setting)}/>)}
+  </div>
+}
+
 const sliders: { key: Adjustment; label: string; unit: string; step?: number }[] = [
   { key: 'zoom', label: '缩放', unit: '×', step: .05 },
   { key: 'x', label: '水平定位', unit: '%' },
@@ -106,20 +122,16 @@ const geometry = (points: Map<number, Point>) => {
 }
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-const editorTabs = [{ value:'position', label:'位置' }, { value:'picture', label:'画面' }, { value:'material', label:'材质' }] as const
-const adjustments = {
+const sliderGroups = {
   position: ['zoom', 'x', 'y'],
   picture: ['blur', 'brightness', 'shade'],
   material: ['glass', 'frost'],
-}
-type EditorTab = typeof editorTabs[number]['value']
+} as const
 
 export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }: {
   value: Wallpaper; onChange: (value: Wallpaper) => void; onSave: (wallpaper: Wallpaper) => Promise<void>
   onCancel: () => void; imageRef: RefObject<HTMLImageElement | null>
 }) {
-  const [tab, setTab] = useState<EditorTab>('picture')
-  const [expanded, setExpanded] = useState(true)
   const [positioning, setPositioning] = useState(false)
   const [undo, setUndo] = useState<Wallpaper[]>([])
   const rangeEdit = useRef(false)
@@ -189,28 +201,24 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
       }}
       onPointerMove={move}
       onLostPointerCapture={event => { if (points.current.delete(event.pointerId)) rebase() }}/>}
-    <Glass as="section" layer="sheet" className="wallpaper-sheet" aria-busy={busy} aria-label="壁纸编辑器">
+    <Glass as="section" layer="sheet" className="wallpaper-sheet" aria-busy={busy} aria-label="壁纸">
       <header className="sheet-heading">
         <button className="button secondary" disabled={busy} onClick={onCancel}>取消</button>
-        <button className="icon-button sheet-grip" type="button" aria-label={expanded ? '隐藏调节面板' : '展开调节面板'} aria-expanded={expanded} onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(open => !open) }}>
-          壁纸编辑 {expanded ? <ChevronDown size={17}/> : <ChevronUp size={17}/>}
-        </button>
+        <strong className="sheet-title">壁纸</strong>
         <button className="button primary" disabled={busy} onClick={() => void apply()}>完成</button>
       </header>
       {positioning && <div className="wallpaper-actions wallpaper-position-active">
         <span>拖动或双指缩放壁纸</span>
-        <button className="button secondary" onClick={() => { setPositioning(false); points.current.clear(); rebase(); setExpanded(true) }}>锁定位置</button>
+        <button className="button secondary" onClick={() => { setPositioning(false); points.current.clear(); rebase() }}>完成调整</button>
       </div>}
-      <div className="wallpaper-controls" hidden={!expanded}>
-        <Segments label="壁纸参数" value={tab} options={editorTabs} onChange={setTab}/>
-        <div className="wallpaper-actions">
-          {tab === 'picture' && <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/> 选择本地图片</button>}
-          {tab === 'position' && <button className="button secondary" disabled={!value.image || busy} onClick={() => { setPositioning(true); setExpanded(false) }}>调整位置</button>}
-          <button className="button secondary" disabled={!undo.length || busy} onClick={() => {
-            const previous = undo.at(-1)
-            if (previous) { update(previous, false); setUndo(stack => stack.slice(0,-1)) }
-          }}>撤销</button>
-          <button className="button secondary" disabled={busy} onClick={() => { setError(''); update(defaultWallpaper) }}><RotateCcw size={16}/> 重置</button>
+      <div className="wallpaper-controls" hidden={positioning}>
+        <section className="wallpaper-group">
+          <h3>图片</h3>
+          {!value.image && <p>现在是默认背景。选择一张本地图片后，可以调整位置和画面。</p>}
+          <div className="wallpaper-actions">
+            <button className="button secondary" disabled={busy} onClick={() => filePicker.current?.click()}><ImagePlus size={18}/>{value.image ? '更换图片' : '选择图片'}</button>
+            {value.image && <button className="button secondary" disabled={busy} onClick={() => update({ ...latest.current, image: undefined, x: 50, y: 50, zoom: 1 })}>移除图片</button>}
+          </div>
           <input ref={filePicker} hidden type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp" onChange={async event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
@@ -227,21 +235,39 @@ export function WallpaperEditor({ value, onChange, onSave, onCancel, imageRef }:
             } catch { setError('此图片无法解码，请选择另一张。') }
             finally { URL.revokeObjectURL(source); setBusy(false) }
           }}/>
-        </div>
-        {tab === 'picture' && <><ChoiceMenu label="页面背景" value={value.contentSurface ?? value.scope} options={backgrounds} onChange={background => {
-          if (background === 'solid' || background === 'glass') update({ ...latest.current, scope: 'home', contentSurface: background })
-          else update({ ...latest.current, scope: background, contentSurface: undefined })
-        }}/>
-        {value.contentSurface === 'solid' && <Segments label="内容页颜色" value={value.contentTone ?? 'theme'} options={tones}
-          onChange={contentTone => update({ ...latest.current, contentTone })}/>}
-        <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/></>}
-        {tab === 'material' && <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>}
-        <div onPointerDownCapture={event => {
-          if ((event.target as Element).matches('input[type=range]')) { remember(); rangeEdit.current = true }
-        }} onPointerUpCapture={() => { rangeEdit.current = false }} onPointerCancelCapture={() => { rangeEdit.current = false }}>
-          {sliders.filter(({ key }) => adjustments[tab].includes(key)).map(({ key, label, unit, step }) => <RangeControl key={key} label={label} value={value[key]} unit={unit}
-            min={wallpaperRanges[key][0]} max={wallpaperRanges[key][1]} step={step} reset={defaultWallpaper[key]}
-            onChange={setting => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>)}
+        </section>
+        {value.image && <>
+          <section className="wallpaper-group">
+            <h3>位置与画面</h3>
+            <div className="wallpaper-actions">
+              <button className="button secondary" disabled={busy} onClick={() => { setPositioning(true); points.current.clear(); rebase() }}>调整位置</button>
+            </div>
+            <ChoiceMenu label="显示范围" value={value.contentSurface ?? value.scope} options={backgrounds} onChange={background => {
+              if (background === 'solid' || background === 'glass') update({ ...latest.current, scope: 'home', contentSurface: background })
+              else update({ ...latest.current, scope: background, contentSurface: undefined })
+            }}/>
+            {value.contentSurface === 'solid' && <Segments label="内容页颜色" value={value.contentTone ?? 'theme'} options={tones}
+              onChange={contentTone => update({ ...latest.current, contentTone })}/>}
+            <ChoiceMenu label="文字与图标" value={value.ink} options={inks} onChange={ink => update({ ...latest.current, ink })}/>
+            <SliderGroup keys={sliderGroups.position} value={value} onEditStart={() => { remember(); rangeEdit.current = true }} onEditEnd={() => { rangeEdit.current = false }}
+              onChange={(key, setting) => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>
+            <SliderGroup keys={sliderGroups.picture} value={value} onEditStart={() => { remember(); rangeEdit.current = true }} onEditEnd={() => { rangeEdit.current = false }}
+              onChange={(key, setting) => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>
+          </section>
+        </>}
+        <section className="wallpaper-group">
+          <h3>玻璃</h3>
+          <p>玻璃用在卡片和导航上，不需要先设置图片。</p>
+          <Segments label="玻璃材质" value={value.material ?? 'clear'} options={materials} onChange={material => update({ ...latest.current, material })}/>
+          <SliderGroup keys={sliderGroups.material} value={value} onEditStart={() => { remember(); rangeEdit.current = true }} onEditEnd={() => { rangeEdit.current = false }}
+            onChange={(key, setting) => update({ ...latest.current, [key]: setting }, !rangeEdit.current)}/>
+        </section>
+        <div className="wallpaper-actions">
+          <button className="button secondary" disabled={!undo.length || busy} onClick={() => {
+            const previous = undo.at(-1)
+            if (previous) { update(previous, false); setUndo(stack => stack.slice(0,-1)) }
+          }}>撤销</button>
+          <button className="button secondary" disabled={busy} onClick={() => { setError(''); update(defaultWallpaper) }}><RotateCcw size={16}/>恢复默认</button>
         </div>
       </div>
       {error && <p role="alert" className="error">{error}</p>}

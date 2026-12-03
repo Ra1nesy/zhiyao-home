@@ -31,11 +31,15 @@ const academic = [
   { id: 'study-data' },
 ] as const
 
-export function SettingsIndex({ summaries, study }: { summaries: Partial<Record<SettingPage, string>>; study: Study }) {
+export function SettingsIndex({ summaries, study, onAppearance }: { summaries: Partial<Record<SettingPage, string>>; study: Study; onAppearance: () => void }) {
   const [advanced, setAdvanced] = useState(() => sessionStorage.getItem('zhiyao-learning-advanced') === 'open')
   function group(index: number, heading: string) {
     return <SettingsGroup title={heading}>
-      {groups[index].map(({ id, title }) => <SettingLink key={id} href={'#' + id} label={title} status={summaries[id]}/>)}
+      {groups[index].map(({ id, title }) => id === 'appearance'
+        ? <button type="button" className="settings-choice" key={id} onClick={onAppearance} aria-haspopup="dialog">
+            <span>{title}</span><small>{summaries.appearance}</small><ChevronRight size={16} aria-hidden="true"/>
+          </button>
+        : <SettingLink key={id} href={'#' + id} label={title} status={summaries[id]}/>)}
     </SettingsGroup>
   }
   const academicSummaries = [study.term.name || '当前学期', study.term.periods.length + ' 节']

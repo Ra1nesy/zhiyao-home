@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { BookHeart, CalendarDays, Camera, Ellipsis, ChevronLeft, ChevronRight, Download, Eye, Heart, Home, Image, Plus, Search, Shirt, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { BookHeart, CalendarDays, Camera, Check, Ellipsis, ChevronLeft, ChevronRight, Download, Eye, Heart, Home, Image, Plus, Search, Shirt, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { exportBackup, getStudy, getWallpaper, list, readFullBackup, removeMany, restoreBackup, save, saveStudy, saveWallpaper, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, motionEnabled } from './motion'
@@ -44,16 +44,18 @@ type Page = 'home' | 'me' | 'family' | Kind | SettingPage | StudyRoute
 const studyPages = ['study', ...Object.keys(studyRoutes)]
 const isStudyPage = (page: Page): page is StudyRoute => studyPages.includes(page)
 const keys = Object.keys(sections) as Kind[]
-const themes = [
-  { value: 'white', label: '纯白极简' },
-  { value: 'black', label: '曜石黑' },
+const themeChoices = [
+  { value: 'system', label: '跟随系统', note: '随设备的浅色或暗色切换' },
+  { value: 'white', label: '浅色', note: '纯白极简' },
+  { value: 'black', label: '暗色', note: '曜石黑' },
 ] as const
+type ThemeChoice = typeof themeChoices[number]['value']
 
-function readTheme(): typeof themes[number]['value'] {
+function readThemeChoice(): ThemeChoice {
   const saved = preference('zhiyao-theme', 'system')
   if (saved === 'black' || saved === 'dark') return 'black'
   if (saved === 'white' || saved === 'light' || saved === 'mint') return 'white'
-  return matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white'
+  return 'system'
 }
 
 const layouts = [{ value: 'compact', label: '紧凑' }, { value: 'standard', label: '标准' }, { value: 'scenic', label: '壁纸优先' }] as const
@@ -170,7 +172,7 @@ function Editor({ kind, entry, categories, onClose, onSave }: { kind: Kind; entr
 }
 
 function App() {
-  const [page, setPage] = useState(initialPage)
+  const [page, setPage] = useState<Page>(() => initialPage() === 'appearance' ? 'me' : initialPage())
   const currentPage = useRef(page)
   const [haptics, setHaptics] = useState(() => preference('zhiyao-haptics', 'on') !== 'off')
   const main = useRef<HTMLElement>(null)
@@ -215,7 +217,10 @@ function App() {
   })
   const [pendingBackup, setPendingBackup] = useState<ReturnType<typeof readFullBackup>>()
   const [working, setWorking] = useState(false)
-  const [theme, setTheme] = useLocalPreference('zhiyao-theme', readTheme)
+  const [themeChoice, setThemeChoice] = useState(readThemeChoice)
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const [themeSheet, setThemeSheet] = useState(() => location.hash === '#appearance')
+  const theme = themeChoice === 'system' ? (systemDark ? 'black' : 'white') : themeChoice
   const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
   const [mascotMotion, setMascotMotion] = useLocalPreference('zhiyao-mascot-motion', () => preference('zhiyao-mascot-motion','on'))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
@@ -292,7 +297,12 @@ function App() {
     history.scrollRestoration = 'manual'
     const change = () => {
       const before = currentPage.current
-      const after = initialPage()
+      const requested = initialPage()
+      if (requested === 'appearance') {
+        setThemeSheet(true)
+        history.replaceState(null, '', '#me')
+      } else setThemeSheet(false)
+      const after = requested === 'appearance' ? 'me' : requested
       if (before === after || !main.current || !lens.current) return
       if (before === 'wallpaper' && wallpaperDirty.current && !allowWallpaperExit.current) {
         history.pushState(null,'','#wallpaper')
@@ -385,6 +395,20 @@ function App() {
     return () => system.removeEventListener('change', apply)
   }, [advancedMotion])
   useEffect(() => {
+    if (location.hash !== '#appearance') return
+    setThemeSheet(true)
+    history.replaceState(null, '', '#me')
+  }, [])
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => setSystemDark(media.matches)
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [])
+  useEffect(() => {
+    try { localStorage.setItem('zhiyao-theme', themeChoice) } catch { /* Session-only preference. */ }
+  }, [themeChoice])
+  useEffect(() => {
     document.documentElement.dataset.theme = theme
     setDarkSystemBars(independentTone ? independentTone === 'dark' : showWallpaper ? ink === 'light' : theme === 'black')
   }, [theme, showWallpaper, ink, independentTone])
@@ -456,7 +480,7 @@ function App() {
   })
   const summaries = {
     profile: nickname.trim() || defaultNickname,
-    appearance: themes.find(option => option.value === theme)?.label,
+    appearance: themeChoices.find(option => option.value === themeChoice)?.label,
     'home-layout': layouts.find(option => option.value === layout)?.label,
     wallpaper: wallpaper.image ? wallpaper.scope === 'global' ? '全局壁纸' : '首页壁纸' : '默认背景',
     interaction: advancedMotion ? '动效开启' : '动效关闭',
@@ -514,8 +538,8 @@ function App() {
         </>}
         {isStudyPage(page) && (ready ? <StudyCenter key={page} route={page} study={study} now={now} save={commitStudy} journalQuery={isJournal(page) ? search : undefined} creating={journalCreate === page} onCancelCreate={() => setJournalCreate(undefined)}/> : <p role="status">正在读取学习数据…</p>)}
         {page === 'family' && <FamilyHouse entries={entries}/>}
-        {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries} study={study}/></>}
-        {settingsPage && page !== 'backup' && page !== 'wallpaper' && <PageHeading title={settingsPage} back="#me"/>}
+        {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries} study={study} onAppearance={() => setThemeSheet(true)}/></>}
+        {settingsPage && page !== 'backup' && page !== 'wallpaper' && page !== 'appearance' && <PageHeading title={settingsPage} back="#me"/>}
         {page === 'home-layout' && <div className="settings-detail settings-form">
           <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
           <Segments label="功能区位置" value={placement} options={placements} onChange={setPlacement}/>
@@ -523,15 +547,6 @@ function App() {
           <SwitchRow label="显示壁纸欣赏入口" checked={showAppreciation === 'show'} onChange={checked => setShowAppreciation(checked ? 'show' : 'hide')}/></SettingsGroup>
         </div>}
         {page === 'profile' && <SettingsGroup title="个人资料"><label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label></SettingsGroup>}
-        {page === 'appearance' && <fieldset className="theme-picker">
-          <legend>主题预览</legend>
-          <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
-            <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
-            <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>
-            <span>{label}</span>
-          </label>)}</div>
-          {wallpaper.image && <p className="settings-copy">应用壁纸的页面优先使用壁纸的文字与图标颜色设置。</p>}
-        </fieldset>}
         {page === 'wallpaper' && !ready && <PageHeading title="壁纸与玻璃材质" back="#me" description="正在读取外观设置…"/>}
         {page === 'interaction' && <SettingsGroup title="界面反馈">
           <SwitchRow label="高级动效" checked={advancedMotion} onChange={setAdvancedMotion}/>
@@ -594,6 +609,15 @@ function App() {
         </>}
       </main>
     </div>
+    {themeSheet && <Modal title="外观与主题" className="theme-sheet" onClose={() => setThemeSheet(false)}>
+      <div className="choice-list" role="listbox" aria-label="外观">
+        {themeChoices.map(option => <button type="button" className="menu-choice" role="option" key={option.value} aria-selected={themeChoice === option.value} onClick={() => { setThemeChoice(option.value); setThemeSheet(false) }}>
+          <span><b>{option.label}</b><small>{option.note}</small></span>
+          {themeChoice === option.value && <Check size={18}/>}
+        </button>)}
+      </div>
+      {wallpaper.image && <p className="choice-note">已设置壁纸的页面，文字和图标仍跟随壁纸的颜色。</p>}
+    </Modal>}
     {editingWallpaper && <WallpaperEditor value={renderedWallpaper} onChange={setDraft} imageRef={wallpaperImage}
       onCancel={() => requestWallpaperExit('me')} onSave={async value => {
         await saveWallpaper(value)
