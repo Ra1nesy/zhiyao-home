@@ -1,30 +1,36 @@
-import { Camera, ChevronRight } from 'lucide-react'
-import { Glass, PageHeading } from './appearance-ui'
+import { Camera, ChevronRight, Image, Shirt, UserRound } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { PageHeading, SettingsGroup } from './appearance-ui'
 import type { Entry } from './data'
 import { useImage } from './use-image'
 
-const rooms = [
-  { id: 'role', title: '角色档案', summary: (entries: Entry[]) => entries.filter(entry => entry.kind === 'role').length + ' 份档案' },
-  { id: 'face', title: '脸部参考', summary: () => '形象资料' },
-  { id: 'wardrobe', title: '穿搭衣柜', summary: () => '服装与造型' },
+const rooms: { id: 'photo' | 'role' | 'face' | 'wardrobe'; title: string; icon: LucideIcon; summary: (entries: Entry[]) => string }[] = [
+  { id: 'photo', title: '写真相册', icon: Camera, summary: () => '每一张值得收藏的照片' },
+  { id: 'role', title: '角色档案', icon: UserRound, summary: entries => entries.filter(entry => entry.kind === 'role').length + ' 份档案' },
+  { id: 'face', title: '脸部参考', icon: Image, summary: () => '形象资料' },
+  { id: 'wardrobe', title: '穿搭衣柜', icon: Shirt, summary: () => '服装与造型' },
 ]
 
+function RoomMark({ id, entries }: { id: string; entries: Entry[] }) {
+  const photos = entries.filter(entry => entry.kind === 'photo' && entry.image)
+  const cover = photos.find(entry => entry.favorite) ?? photos[0]
+  const url = useImage(id === 'photo' ? cover?.image : undefined)
+  const Icon = rooms.find(room => room.id === id)?.icon ?? Camera
+  if (url) return <img className="room-thumb" src={url} alt=""/>
+  return <span className="quiet-icon" aria-hidden="true"><Icon size={18} strokeWidth={1.75}/></span>
+}
+
 export function FamilyHouse({ entries }: { entries: Entry[] }) {
-  const photos = entries.filter(entry => entry.kind === 'photo')
-  const cover = photos.find(entry => entry.favorite && entry.image) ?? photos.find(entry => entry.image)
-  const url = useImage(cover?.image)
   return <>
     <PageHeading title="知遥的家" description="收藏喜欢的瞬间。"/>
     <div className="family-layout">
-      <Glass as="a" href="#photo" className="family-album" data-has-cover={Boolean(url)}>
-        <div className="family-cover">{url ? <img src={url} alt=""/> : <Camera size={34} strokeWidth={1.2}/>}</div>
-        <div className="family-caption"><div><h2>写真相册</h2><p>每一张值得收藏的照片</p></div><ChevronRight size={19}/></div>
-      </Glass>
-      <div className="family-index">
-        {rooms.map(({ id, title, summary }) => <Glass as="a" key={id} className="family-room" href={'#' + id}>
-          <div><h2>{title}</h2><p>{summary(entries)}</p></div><ChevronRight size={17}/>
-        </Glass>)}
-      </div>
+      <SettingsGroup>
+        {rooms.map(({ id, title, summary }) => <a key={id} className="family-room" href={'#' + id}>
+          <RoomMark id={id} entries={entries}/>
+          <span className="family-copy"><strong>{title}</strong><small>{summary(entries)}</small></span>
+          <ChevronRight size={18}/>
+        </a>)}
+      </SettingsGroup>
     </div>
   </>
 }

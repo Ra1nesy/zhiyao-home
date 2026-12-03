@@ -26,8 +26,8 @@
   --optic-rest: .7;
   --optic-press: .98;
   --ease-continue: cubic-bezier(.2,.8,.2,1);
-  --ease-spring: cubic-bezier(.22,1.15,.36,1);
+  --ease-spring: cubic-bezier(0.2, 0, 0, 1);
   --time-press: 80ms;
-  --time-return: 240ms;
-  --time-scene: 280ms;
+  --time-return: 180ms;
+  --time-scene: 180ms;
 }

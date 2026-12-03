@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent, RefObject } from 'react'
-import { motionEnabled, spring } from './motion'
+import { ease, motionEnabled } from './motion'
 
 type Point = { x: number; y: number }
 type Pose = Point & { scale: number }
@@ -109,7 +109,7 @@ export function PhotoStage({ id, url, title, original, image, initial, onStep }:
         const to = element.getBoundingClientRect()
         if (!motionEnabled() || !source?.width || !source.height || !to.width || !to.height) return
         element.animate([{ transform:offset(source,to), borderRadius:'14px' }, { transform:'none' }],
-          { duration:280, easing:spring })
+          { duration:200, easing:ease })
       }}/>
   </div>
 }

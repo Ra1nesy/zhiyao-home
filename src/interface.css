@@ -13,10 +13,10 @@
   --dock-mobile-bottom:calc(7px + var(--safe-bottom));
 }
 [data-theme="white"] .shell {
-  --surface:#f7f7f9; --glass:#f7f7fa; --soft:#e9e9ed;
+  --surface:#fff; --glass:#fff; --soft:#f3f3f5;
 }
 [data-theme="black"] .shell {
-  --surface:#1b1b1e; --glass:#212125; --soft:#303035;
+  --surface:#1c1c1e; --glass:#1c1c1e; --soft:#2c2c2e;
   --edge-sheen: #ffffff44;
   --edge-return: #ffffff16;
   --edge-shade: #0006;
@@ -194,6 +194,18 @@
 .settings-index .settings-group a { min-height:42px; padding:7px 0; }
 .settings-index .settings-group a > svg:first-child:not(:last-child) { display:none; }
 .settings-index .settings-group a > svg:last-child { margin-inline-start:auto; }
+.settings-index .settings-switch {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px;
+  min-height:45px; margin:0; padding:7px 0; border:0; background:none; cursor:pointer; font-weight:450; user-select:none;
+}
+.settings-index .settings-switch:has(small) { grid-template-columns:minmax(0,1fr) auto auto; }
+.settings-index .settings-switch > span { min-width:0; font-size:15px; font-weight:var(--weight-medium); }
+.settings-index .settings-switch > small {
+  margin:0; max-width:none; overflow:visible; text-overflow:clip; white-space:nowrap; overflow-wrap:normal;
+  text-align:right; color:var(--muted);
+}
+.settings-index .settings-switch .switch { margin:0; }
+.settings-index .settings-switch .switch:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 .settings-section h2 { padding-inline:3px; }
 .shell .settings-control,.shell .settings-detail .setting-row { background:var(--surface); min-height:46px; }
 .shell :is(.editor,.settings-control) :is(input:not([type="checkbox"],[type="range"],[type="radio"],[type="file"]),textarea,select) {
@@ -709,6 +721,66 @@
   }
 }
 
+/* 我的 switches: same travel in both themes, without the shared press transition wiping the knob. */
+.switch {
+  transition:background-color var(--time-return) var(--ease-continue), border-color var(--time-return) var(--ease-continue), scale var(--motion-return) var(--ease-continue), color var(--motion-color);
+}
+.switch:focus-visible { outline:2px solid var(--text); outline-offset:3px; }
+
+/* 知遥的家 stays one quiet column, so a short list and an empty page share the title's left edge. */
+.family-layout,
+.shell:is([data-route="photo"],[data-route="face"]) .gallery-grid,
+.shell[data-route="role"] .roles-grid,
+.shell[data-route="wardrobe"] .wardrobe-grid,
+.shell:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) :is(.page-empty,.glass.toolbar,.batch-toolbar) {
+  max-width:640px;
+}
+.family-layout { gap:18px; }
+.family-index { gap:12px; }
+@media (min-width:760px) {
+  .family-layout { grid-template-columns:minmax(0,640px); }
+  .family-cover { aspect-ratio:2.7; }
+}
+.family-cover:not(:has(img)) {
+  background:
+    radial-gradient(circle at center, color-mix(in srgb,var(--surface) 84%,transparent) 0 32px, transparent 33px),
+    color-mix(in srgb,var(--soft) 78%,var(--surface));
+}
+.family-cover > svg { width:26px; height:26px; color:var(--muted); }
+.shell:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) .page-title {
+  max-width:640px; margin-bottom:16px;
+}
+.page-title .back-control { gap:0; overflow:hidden; font-size:0; }
+.shell:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) .page-empty {
+  gap:8px; border-style:solid; min-height:268px; margin-top:2px; padding:42px 24px 36px;
+}
+.shell:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) .page-empty > span {
+  display:grid; place-items:center; width:52px; height:52px; margin-bottom:8px; border-radius:50%;
+  background:color-mix(in srgb,var(--soft) 82%,var(--surface)); color:var(--muted);
+}
+.shell:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) .page-empty .button { margin-top:12px; }
+.shell[data-route="role"] .roles-grid,
+.shell[data-route="wardrobe"] .wardrobe-grid { grid-template-columns:1fr; gap:12px; }
+.shell:is([data-route="photo"],[data-route="face"],[data-route="wardrobe"]) .glass.toolbar .choice-trigger {
+  flex:1 1 160px; min-width:0; max-width:100%; white-space:nowrap; justify-content:flex-start; gap:6px;
+}
+.shell:is([data-route="photo"],[data-route="face"],[data-route="wardrobe"]) .glass.toolbar .choice-trigger > span {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; overflow-wrap:normal;
+}
+.shell:is([data-route="photo"],[data-route="face"]) .gallery-grid { gap:18px 14px; }
+@media (min-width:740px) {
+  .shell:is([data-route="photo"],[data-route="face"]) .gallery-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+.shell[data-deep="true"]:is([data-route="photo"],[data-route="face"],[data-route="role"],[data-route="wardrobe"]) .main {
+  padding-bottom:calc(56px + var(--safe-bottom));
+}
+.shell[data-route="family"] .main { padding-bottom:calc(var(--dock-mobile-height) + var(--dock-mobile-bottom) + 28px); }
+@media (min-width:761px) {
+  .shell[data-route="family"] .main { padding-bottom:calc(48px + var(--safe-bottom)); }
+}
+.record-editor:is([data-kind="photo"],[data-kind="face"],[data-kind="role"],[data-kind="wardrobe"]) { gap:18px; }
+.record-editor:is([data-kind="photo"],[data-kind="face"],[data-kind="role"],[data-kind="wardrobe"]) .form-group > legend { padding-bottom:8px; }
+
 .home-content { display:block; min-height:0; }
 .home-widgets { min-width:0; width:100%; }
 .mascot { position:relative; display:block; width:108px; height:148px; margin:auto; pointer-events:none; }
@@ -727,4 +799,70 @@
   font-size: 13px;
   font-weight: 600;
   letter-spacing: .02em;
+}
+
+/* Flat black-and-white surfaces. Cards sit on the page color; nothing is frosted. */
+html, body { background: var(--bg); }
+.shell { min-height: 100dvh; background: var(--bg); }
+.shell .glass,
+.shell .glass[data-glass-layer],
+.shell .page-title .back-control,
+.shell .secondary-page .page-empty,
+.shell .secondary-page .settings-detail,
+.shell .secondary-page > p,
+.shell .backup-grid .feature,
+.shell .backup-note,
+.shell .roles-grid .role-dossier,
+.shell .wardrobe-grid .outfit-card,
+.shell .journal-card,
+.shell .form-group,
+.shell .secondary-page .glass.toolbar,
+.shell .secondary-page .batch-toolbar {
+  background: var(--surface);
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.shell .glass.dock {
+  background: var(--surface);
+  box-shadow: 0 6px 20px #00000012;
+}
+[data-theme="black"] .shell .glass.dock { box-shadow: 0 6px 20px #0008; }
+.shell .dock-lens { background: var(--soft); box-shadow: none; }
+.shell .button.primary { background: var(--accent); color: var(--solid-ink); border-color: transparent; }
+.shell .button.secondary { background: var(--soft); color: var(--text); border-color: transparent; }
+.quiet-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none;
+  border-radius: 10px; background: var(--soft); color: var(--text);
+}
+.room-thumb { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; background: var(--soft); }
+.family-layout { max-width: 640px; }
+.family-layout .settings-group { padding: 0; }
+.family-layout .family-room {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px;
+  min-height: 64px; margin: 0; padding: 10px 16px; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.family-layout .family-copy { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.family-layout .family-copy strong { font-size: 16px; font-weight: 560; }
+.family-layout .family-copy small {
+  margin: 0; max-width: none; text-align: left; color: var(--muted); font-size: 13px; white-space: normal;
+}
+.settings-profile { justify-content: flex-start; }
+.settings-profile > div { flex: 1; text-align: left; }
+.family-layout .family-room > svg { color: var(--muted); }
+.family-layout .quiet-icon, .settings-profile .quiet-icon { color: var(--text); }
+.settings-index .settings-switch, .settings-index .settings-group a { min-height: 56px; }
+.settings-index .settings-section { margin-bottom: 12px; }
+.shell[data-route="me"] .page-heading { margin-bottom: 12px; }
+.settings-profile { gap: 12px; }
+.shell:not([data-lite="true"]) .glass[data-glass-layer],
+.shell .glass[data-glass-layer],
+.shell dialog,
+.shell .preview-tools,
+.shell .toast,
+.shell .page-title .back-control {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }

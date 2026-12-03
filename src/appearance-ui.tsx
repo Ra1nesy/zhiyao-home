@@ -71,11 +71,13 @@ export function ChoiceMenu<T extends string>({ label, value, options, onChange }
   </>
 }
 
-export function SwitchRow({ label, checked, onChange }: {
-  label: string; checked: boolean; onChange: (checked: boolean) => void
+export function SwitchRow({ label, status, checked, onChange }: {
+  label: string; status?: string; checked: boolean; onChange: (checked: boolean) => void
 }) {
-  return <label className="setting-row settings-control">
-    {label}<input className="switch" type="checkbox" role="switch" checked={checked} onChange={event => onChange(event.target.checked)}/>
+  return <label className="settings-switch">
+    <span>{label}</span>
+    {status && <small>{status}</small>}
+    <input className="switch" type="checkbox" role="switch" checked={checked} aria-label={status ? label + '，' + status : label} onChange={event => onChange(event.target.checked)}/>
   </label>
 }
 
