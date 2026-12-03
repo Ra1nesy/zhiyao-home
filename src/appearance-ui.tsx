@@ -1,6 +1,6 @@
 import { createElement, useLayoutEffect, useId, useRef, useState } from 'react'
 import type { ComponentPropsWithRef, CSSProperties, PointerEvent, ReactNode } from 'react'
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, RotateCcw, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { liftDialog, motionEnabled, settleDialog } from './motion'
 
 const dialogs: HTMLDialogElement[] = []
@@ -68,19 +68,6 @@ export function ChoiceMenu<T extends string>({ label, value, options, onChange }
       </button>)}
     </Modal>}
   </>
-}
-
-export function RangeControl({ label, value, min, max, step = 1, unit = '', reset, onChange }: {
-  label: string; value: number; min: number; max: number; step?: number; unit?: string; reset: number; onChange: (value: number) => void
-}) {
-  const id = useId()
-  const display = Number(value.toFixed(2)) + unit
-  return <div className="range-control">
-    <label htmlFor={id}>{label}</label><output htmlFor={id}>{display}</output>
-    <button className="icon-button" type="button" aria-label={`重置${label}`} disabled={value === reset} onClick={() => onChange(reset)}><RotateCcw size={15}/></button>
-    <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={display}
-      style={{ '--range-fill': `${(value - min) / (max - min) * 100}%` } as CSSProperties} onChange={event => onChange(event.target.valueAsNumber)}/>
-  </div>
 }
 
 export function SwitchRow({ label, checked, onChange }: {

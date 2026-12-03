@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { exportBackup, list, readBackup, remove, save } from '../src/data.ts'
+import { exportBackup, list, readBackup, readFullBackup, remove, save } from '../src/data.ts'
 
 test('初始化角色、保存资料、备份原图、合并与删除', async () => {
   const defaults = await list()
@@ -41,40 +41,30 @@ test('拒绝损坏的备份、重复编号以及缺失原图', () => {
   assert.throws(() => readBackup(backup([{ ...record, id: 'role-0' }])), /编号无效/)
 })
 
-test('壁纸与原图备份往返，导入旧备份保留壁纸', async () => {
-  const { getWallpaper, readFullBackup, restoreBackup, saveWallpaper } = await import('../src/data.ts')
-  const { defaultWallpaper } = await import('../src/wallpaper-model.ts')
-  const image = new Blob([new Uint8Array([1, 3, 9])], { type: 'image/png' })
-  const wallpaper = { ...defaultWallpaper, scope: 'global', material: 'frosted', x: 23, zoom: 1.5, image }
-  await saveWallpaper(wallpaper)
-  const legacy = readFullBackup('{"version":1,"records":[]}')
-  assert.equal(legacy.wallpaper, undefined)
-  await restoreBackup(legacy)
-  assert.equal((await getWallpaper()).zoom, 1.5)
-  const exported = await exportBackup([], await getWallpaper())
-  const restored = readFullBackup(exported)
-  assert.equal(restored.wallpaper.scope, 'global')
-  assert.equal(restored.wallpaper.material, 'frosted')
-  assert.equal(restored.wallpaper.x, 23)
-  assert.deepEqual([...new Uint8Array(await restored.wallpaper.image.arrayBuffer())], [1, 3, 9])
-  await saveWallpaper(defaultWallpaper)
-  await restoreBackup(restored)
-  assert.equal((await getWallpaper()).zoom, 1.5)
-  const invalid = JSON.parse(exported)
-  invalid.wallpaper.zoom = 10
-  assert.throws(() => readFullBackup(JSON.stringify(invalid)), /超出范围/)
+test('旧备份里的课表和壁纸键被忽略，其余记录仍可读取', () => {
+  const record = { id: 'legacy-note', kind: 'memory', title: '留下来的手账', detail: '正文', category: '', favorite: false, updated: 8 }
+  const restored = readFullBackup(JSON.stringify({
+    version: 1, records: [record],
+    wallpaper: { zoom: 10, image: 'not-a-picture' },
+    study: { courses: [{ name: '高等数学' }] },
+  }))
+  assert.deepEqual(Object.keys(restored), ['entries'])
+  assert.equal(restored.entries[0].title, '留下来的手账')
+  assert.equal(restored.entries[0].detail, '正文')
+  assert.throws(() => readFullBackup(JSON.stringify({
+    version: 1, records: [{ ...record, kind: 'photo' }], wallpaper: null, study: {},
+  })), /缺少图片/)
 })
 
-test('新增手账日期与内容页材质可备份，旧记录仍可读取', async () => {
+test('手账日期可备份，无效日期仍被拒绝', async () => {
   const { removeMany, readFullBackup } = await import('../src/data.ts')
-  const { defaultWallpaper } = await import('../src/wallpaper-model.ts')
   const { journalDay } = await import('../src/journal.ts')
   const entry = { id:'calendar-note', kind:'memory', title:'某一天', detail:'', category:'', favorite:false, updated:Date.now(), day:'2024-02-29' }
-  const original = JSON.parse(await exportBackup([entry], { ...defaultWallpaper, contentSurface:'solid', contentTone:'dark' }))
+  const original = JSON.parse(await exportBackup([entry]))
+  assert.equal(original.wallpaper, undefined)
+  assert.equal(original.study, undefined)
   const restored = readFullBackup(JSON.stringify(original))
   assert.equal(journalDay(restored.entries[0]), '2024-02-29')
-  assert.equal(restored.wallpaper.contentSurface, 'solid')
-  assert.equal(restored.wallpaper.contentTone, 'dark')
   original.records[0].day = '2025-02-29'
   assert.throws(() => readFullBackup(JSON.stringify(original)), /手账日期/)
   original.records[0].day = undefined

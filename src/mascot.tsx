@@ -1,9 +1,9 @@
-export type MascotState = 'idle' | 'breathing' | 'blinking' | 'happy' | 'studying' | 'sleeping'
+export type MascotState = 'idle' | 'breathing' | 'blinking' | 'sleeping'
 export type MascotAsset = { src:string; animated?:boolean; still?:string }
 export type MascotAssets = Partial<Record<MascotState, MascotAsset>>
 
 const names: Record<MascotState,string> = {
-  idle:'待机', breathing:'呼吸', blinking:'眨眼', happy:'开心', studying:'学习', sleeping:'睡觉',
+  idle:'待机', breathing:'呼吸', blinking:'眨眼', sleeping:'睡觉',
 }
 
 export function Mascot({ state, animated, assets = {} }: {

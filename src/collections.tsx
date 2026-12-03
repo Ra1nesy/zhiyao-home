@@ -3,7 +3,7 @@ import { Glass } from './appearance-ui'
 import type { Entry } from './data'
 import { useLongPress } from './long-press'
 import { journalDay } from './journal'
-import { useImage } from './wallpaper'
+import { useImage } from './use-image'
 
 type Actions = { favorite: (entry: Entry) => void; view: (entry: Entry, quick?: boolean) => void; manage: (entry: Entry) => void }
 

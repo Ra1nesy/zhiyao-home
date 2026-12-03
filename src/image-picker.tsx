@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
-import { useImage } from './wallpaper'
+import { useImage } from './use-image'
 
 export const imageAccept = 'image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp'
 
