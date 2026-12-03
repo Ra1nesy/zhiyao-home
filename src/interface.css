@@ -1123,14 +1123,22 @@
   margin: 0 0 12px;
   padding: 14px 14px 16px;
 }
-.shell .secondary-page .form-group > legend,
-.shell .secondary-page .segments > legend,
-.shell .secondary-page .settings-section > h2 {
+.shell .secondary-page .form-group,
+.shell .secondary-page .segments:not(.sliding-segments) {
+  min-inline-size: 0;
+}
+/* A fieldset legend stays on the border unless it is a full-width float.
+   That is what puts the title inside the card, in normal flow. */
+.shell .secondary-page :is(.form-group, .segments:not(.sliding-segments)) > legend {
   display: block;
-  float: none;
-  width: auto;
+  float: left;
+  box-sizing: border-box;
+  width: 100%;
+}
+.shell .secondary-page :is(.form-group, .segments:not(.sliding-segments)) > legend,
+.shell .secondary-page .settings-section > h2 {
   margin: 0;
-  padding: 0 2px 8px;
+  padding: 0 0 8px;
   color: var(--text);
   font-size: 13px;
   font-weight: 650;
