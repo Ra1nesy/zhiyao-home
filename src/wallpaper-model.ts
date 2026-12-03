@@ -1,6 +1,6 @@
 export const wallpaperRanges = {
   zoom: [1, 3], x: [0, 100], y: [0, 100], blur: [0, 16],
-  brightness: [40, 150], shade: [0, 80], glass: [35, 100], frost: [0, 16],
+  brightness: [40, 150], shade: [0, 80], glass: [35, 100], frost: [0, 48],
 } as const
 
 export type Adjustment = keyof typeof wallpaperRanges

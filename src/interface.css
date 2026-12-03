@@ -1,13 +1,14 @@
 /* Semantic material layers, shared by the WebView and browser. */
 .shell {
-  --glass-tint: var(--glass);
+  --glass-tint: #fff;
   --glass-mix: var(--glass-level,74%);
-  --glass-blur: var(--glass-frost,8px);
-  --edge-sheen: #ffffffb0;
-  --edge-return: #ffffff36;
-  --edge-shade: #282a3a14;
-  --glass-sparkle: #ffffff30;
-  --glass-drop: 0 8px 28px #14162421;
+  /* frost 0–48. The stored default of 8px is about 29px of blur, which is system glass. */
+  --glass-blur: calc(18px + var(--glass-frost, 8px) * 1.35);
+  --edge-sheen: #ffffffd0;
+  --edge-return: #ffffff2e;
+  --edge-shade: #14182014;
+  --glass-sparkle: #ffffff55;
+  --glass-drop: 0 10px 28px #1416241c;
   --dock-mobile-height:68px;
   --dock-mobile-edge:8px;
   --dock-mobile-bottom:calc(7px + var(--safe-bottom));
@@ -18,18 +19,21 @@
 [data-theme="black"] .shell:not([data-content-tone]) {
   --surface:#1b1b1e; --glass:#212125; --soft:#303035;
 }
-[data-theme="black"] .shell:not([data-content-tone]),
+[data-theme="black"] .shell:not([data-content-tone="light"]),
 .shell[data-content-tone="dark"] {
-  --edge-sheen: #ffffff44;
-  --edge-return: #ffffff16;
+  --glass-tint: #141418;
+  --edge-sheen: #ffffff66;
+  --edge-return: #ffffff14;
   --edge-shade: #0006;
-  --glass-sparkle: #ffffff18;
-  --glass-drop: 0 8px 28px #0005;
+  --glass-sparkle: #ffffff28;
+  --glass-drop: 0 10px 28px #0006;
 }
+/* Clear glass. Higher 玻璃不透明度 paints a stronger veil. Higher 玻璃模糊 blurs more.
+   On a plain white page the cards stay nearly white; the dock, sheets and FAB stay see-through. */
 .shell .glass[data-glass-layer] {
-  --layer-tint: var(--glass-mix);
+  --layer-tint: calc(var(--glass-level, 74%) * .16 + 76%);
   --layer-blur: var(--glass-blur);
-  --layer-saturation: 1.24;
+  --layer-saturation: 1.45;
   --layer-shadow: 0 1px 2px var(--edge-shade);
   background: var(--surface);
   color: var(--text);
@@ -38,27 +42,54 @@
   background-clip: padding-box;
 }
 .shell .glass[data-glass-layer="group"] {
-  --layer-tint: calc(20% + var(--glass-mix) * .75);
-  --layer-blur: calc(var(--glass-blur) * .75);
-  --layer-saturation: 1.14;
+  --layer-tint: calc(var(--glass-level, 74%) * .16 + 76%);
+  --layer-blur: var(--glass-blur);
+  --layer-saturation: 1.35;
 }
 .shell .glass[data-glass-layer="float"] {
-  --layer-tint: calc(8% + var(--glass-mix) * .73);
-  --layer-blur: calc(var(--glass-blur) * 1.5);
-  --layer-saturation: 1.42;
+  --layer-tint: calc(var(--glass-level, 74%) * .32 + 28%);
+  --layer-blur: calc(22px + var(--glass-frost, 8px) * 1.6);
+  --layer-saturation: 1.6;
   --layer-shadow: var(--glass-drop);
 }
 .shell .glass[data-glass-layer="sheet"] {
-  --layer-tint: calc(54% + var(--glass-mix) * .44);
-  --layer-blur: calc(var(--glass-blur) * 1.7);
-  --layer-saturation: 1.26;
+  --layer-tint: calc(var(--glass-level, 74%) * .18 + 66%);
+  --layer-blur: calc(20px + var(--glass-frost, 8px) * 1.45);
+  --layer-saturation: 1.4;
   --layer-shadow: var(--glass-drop);
 }
-.shell[data-wallpaper-ink] .glass[data-glass-layer="content"] { --layer-tint:calc(35% + var(--glass-mix) * .60); }
 .shell[data-material="frosted"] .glass[data-glass-layer] {
-  --glass-mix: calc(17% + var(--glass-level,74%) * .82);
-  --glass-blur: calc(var(--glass-frost,8px) * 1.28);
-  --layer-saturation:1.06;
+  --layer-saturation: 1.08;
+  --edge-sheen: #ffffffee;
+  --glass-sparkle: #ffffff88;
+}
+.shell[data-material="frosted"] :is(.glass[data-glass-layer="content"], .glass[data-glass-layer="group"]) {
+  --layer-blur: calc(14px + var(--glass-frost, 8px) * 1.05);
+  --layer-tint: calc(var(--glass-level, 74%) * .12 + 82%);
+}
+.shell[data-material="frosted"] .glass[data-glass-layer="float"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .24 + 46%);
+}
+.shell[data-material="frosted"] .glass[data-glass-layer="sheet"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .14 + 74%);
+}
+.shell[data-wallpaper-ink] :is(.glass[data-glass-layer="content"], .glass[data-glass-layer="group"]) {
+  --layer-tint: calc(var(--glass-level, 74%) * .46 + 8%);
+}
+.shell[data-wallpaper-ink] .glass[data-glass-layer="float"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .36 + 6%);
+}
+.shell[data-wallpaper-ink] .glass[data-glass-layer="sheet"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .32 + 40%);
+}
+.shell[data-wallpaper-ink][data-material="frosted"] :is(.glass[data-glass-layer="content"], .glass[data-glass-layer="group"]) {
+  --layer-tint: calc(var(--glass-level, 74%) * .38 + 30%);
+}
+.shell[data-wallpaper-ink][data-material="frosted"] .glass[data-glass-layer="float"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .32 + 24%);
+}
+.shell[data-wallpaper-ink][data-material="frosted"] .glass[data-glass-layer="sheet"] {
+  --layer-tint: calc(var(--glass-level, 74%) * .28 + 52%);
 }
 @supports (background:color-mix(in srgb,white,transparent)) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   .shell:not([data-material="solid"]):not([data-lite="true"]) .glass[data-glass-layer] {
@@ -66,14 +97,18 @@
       linear-gradient(153deg,var(--glass-sparkle),transparent 29% 77%,var(--edge-return)),
       color-mix(in srgb,var(--glass-tint) var(--layer-tint),transparent);
     background-clip: padding-box;
-    -webkit-backdrop-filter:blur(min(22px,var(--layer-blur))) saturate(var(--layer-saturation));
-    backdrop-filter:blur(min(22px,var(--layer-blur))) saturate(var(--layer-saturation));
+    -webkit-backdrop-filter:blur(min(80px,var(--layer-blur))) saturate(var(--layer-saturation));
+    backdrop-filter:blur(min(80px,var(--layer-blur))) saturate(var(--layer-saturation));
   }
   .shell:not([data-material="solid"]):not([data-lite="true"]) :is(a,button).glass[data-glass-layer]:active {
     --glass-sparkle:var(--edge-sheen);
   }
 }
-.shell:is([data-lite="true"],[data-material="solid"]) .glass[data-glass-layer] { backdrop-filter:none; -webkit-backdrop-filter:none; }
+.shell:is([data-lite="true"],[data-material="solid"]) .glass[data-glass-layer] {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 .main .page-heading { gap:8px; }
 .main .page-heading h1 { overflow-wrap:anywhere; font-weight:var(--weight-title); }
 .main .page-heading > div { min-width:0; }
@@ -209,8 +244,11 @@
   .shell .glass.dock { border-radius:clamp(28px,calc(var(--screen-bottom-radius,40px) - var(--dock-mobile-edge)),42px); }
 }
 .shell .dock-lens {
-  background:linear-gradient(153deg,var(--glass-sparkle),transparent 72%),color-mix(in srgb,var(--soft) 80%,transparent);
+  background:linear-gradient(165deg,color-mix(in srgb,#fff 58%,transparent),transparent 70%);
   box-shadow:inset 0 1px 0 var(--edge-sheen),inset 0 -1px 0 var(--edge-return);
+}
+[data-theme="black"] .shell .dock-lens {
+  background:linear-gradient(165deg,color-mix(in srgb,#fff 18%,transparent),transparent 72%);
 }
 .shell .dock a[aria-current] { color:var(--text); }
 .shell .dock a svg { stroke-width:1.65; }
@@ -218,7 +256,7 @@
 
 .family-layout { gap:14px; }
 .family-album { padding:10px; }
-.family-cover { aspect-ratio:2; border-radius:17px; overflow:hidden; }
+.family-cover { aspect-ratio:2; border-radius:var(--radius-control); overflow:hidden; }
 .family-caption { padding:15px 7px 0; min-height:57px; }
 .family-caption h2,.family-room h2 { margin:0; font-weight:680; font-size:1.18rem; }
 .family-caption p,.family-room p { margin:2px 0 0; color:var(--muted); font-size:var(--type-label); }
@@ -243,7 +281,7 @@
 .week-select select { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
 .week-select:focus-within { outline:2px solid var(--accent); border-radius:5px; }
 .current-week { border:0; background:none; color:var(--text); text-decoration:underline; cursor:pointer; min-height:26px; }
-.shell .study-grid[data-glass-layer] { border-radius:22px; }
+.shell .study-grid[data-glass-layer] { border-radius:var(--radius-surface); }
 .study-period-axis { display:grid; grid-template-rows:var(--day-height); grid-auto-rows:var(--period-height); padding-inline-end:3px; }
 .study-period-axis span { display:grid; place-items:center; color:var(--muted); font-size:11px; }
 .study-day-column { min-width:0; }
@@ -550,8 +588,8 @@
    Home layout is unchanged; this only unifies radii, blur, and grouped pages. */
 @supports (background:color-mix(in srgb,white,transparent)) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   .shell:not([data-material="solid"]):not([data-lite="true"]) .glass[data-glass-layer] {
-    -webkit-backdrop-filter:blur(min(40px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
-    backdrop-filter:blur(min(40px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
+    -webkit-backdrop-filter:blur(min(80px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
+    backdrop-filter:blur(min(80px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
   }
 }
 
@@ -1031,3 +1069,24 @@
 .wallpaper-group h3 { margin: 2px 2px 0; color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
 .wallpaper-group > p { margin: 0 2px; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .wallpaper-group .wallpaper-actions { margin-bottom: 0; }
+
+/* Rows inside a glass group stay clear so the group itself is the material. */
+.shell .glass :is(.settings-control, .setting-row) { background: transparent; }
+.shell:not([data-material="solid"]):not([data-lite="true"]) :is(.segments, .sliding-segments) > div {
+  background: color-mix(in srgb, var(--glass-tint, #fff) 46%, transparent);
+  -webkit-backdrop-filter: blur(min(40px, var(--glass-blur))) saturate(1.3);
+  backdrop-filter: blur(min(40px, var(--glass-blur))) saturate(1.3);
+}
+.shell:not([data-lite="true"]):not([data-material="solid"]) .page-title .back-control {
+  background: color-mix(in srgb, var(--glass-tint, #fff) 48%, transparent);
+  -webkit-backdrop-filter: blur(min(48px, var(--glass-blur))) saturate(1.45);
+  backdrop-filter: blur(min(48px, var(--glass-blur))) saturate(1.45);
+}
+.shell:not([data-material="solid"]):not([data-lite="true"]) .secondary-page .settings-detail:not(:has(.settings-group)),
+.shell:not([data-material="solid"]):not([data-lite="true"]) :is(.backup-grid .feature, .backup-note) {
+  background:
+    linear-gradient(165deg, var(--glass-sparkle), transparent 42%),
+    color-mix(in srgb, var(--glass-tint, #fff) calc(var(--glass-level, 74%) * .16 + 76%), transparent);
+  -webkit-backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+  backdrop-filter: blur(min(80px, var(--glass-blur))) saturate(1.35);
+}
