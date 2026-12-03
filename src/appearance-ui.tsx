@@ -43,7 +43,8 @@ export function Segments<T extends string>({ label, value, options, onChange, sl
 }) {
   const id = useId()
   return <fieldset className={'segments' + (sliding ? ' sliding-segments' : '')}>
-    <legend className={sliding ? 'visually-hidden' : undefined}>{label}</legend>
+    <legend className="visually-hidden">{label}</legend>
+    {!sliding && <p className="field-title">{label}</p>}
     <div style={sliding ? { '--segment-count': options.length, '--segment-index': options.findIndex(option => option.value === value) } as CSSProperties : undefined}>
     {sliding && <span className="segment-lens" aria-hidden="true"/>}
     {options.map(option => <label key={option.value}>
@@ -141,7 +142,7 @@ export function SettingLink({ href, label, status }: { href: string; label: stri
 }
 
 export function FormGroup({ title, children }: { title: string; children: ReactNode }) {
-  return <fieldset className="form-group"><legend>{title}</legend>{children}</fieldset>
+  return <fieldset className="form-group"><legend className="visually-hidden">{title}</legend><p className="field-title">{title}</p>{children}</fieldset>
 }
 
 export function InputField({ label, ...props }: ComponentPropsWithRef<'input'> & { label: string }) {

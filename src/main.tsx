@@ -10,7 +10,7 @@ import { animateDock, animateRoom, motionEnabled } from './motion'
 import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
 import type { SettingPage } from './settings'
 import { useImage } from './use-image'
-import { ActionBar, DetailBody, EmptyState, FormGroup, InputField, SettingsGroup, ConfirmDialog, ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, Segments, SwitchRow, topDialog } from './appearance-ui'
+import { ActionBar, DetailBody, EmptyState, FormGroup, InputField, SettingsGroup, ConfirmDialog, ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, SwitchRow, topDialog } from './appearance-ui'
 import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
 import { Collections } from './collections'
 import { closePicture, PhotoStage } from './photo-stage'
@@ -44,13 +44,6 @@ function readTheme(): typeof themes[number]['value'] {
   if (saved === 'black' || saved === 'dark') return 'black'
   if (saved === 'white' || saved === 'light' || saved === 'mint') return 'white'
   return matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white'
-}
-
-const layouts = [{ value: 'compact', label: '紧凑' }, { value: 'standard', label: '标准' }] as const
-const placements = [{ value: 'top', label: '上方' }, { value: 'center', label: '中间' }, { value: 'bottom', label: '下方' }] as const
-
-function savedChoice<T extends string>(key: string, options: readonly { value: T }[], fallback: T) {
-  return options.find(option => option.value === preference(key, fallback))?.value ?? fallback
 }
 
 function useLocalPreference<T extends string>(key: string, initial: () => T) {
@@ -197,8 +190,6 @@ function App() {
   const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
   const [mascotMotion, setMascotMotion] = useLocalPreference('zhiyao-mascot-motion', () => preference('zhiyao-mascot-motion','on'))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
-  const [layout, setLayout] = useLocalPreference('zhiyao-home-layout', () => savedChoice('zhiyao-home-layout', layouts, 'standard'))
-  const [placement, setPlacement] = useLocalPreference('zhiyao-home-placement', () => savedChoice('zhiyao-home-placement', placements, 'top'))
   const [greeting, setGreeting] = useLocalPreference('zhiyao-greeting', () => preference('zhiyao-greeting', 'show'))
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -365,7 +356,7 @@ function App() {
   const summaries = {
     profile: nickname.trim() || defaultNickname,
     appearance: themes.find(option => option.value === theme)?.label,
-    'home-layout': layouts.find(option => option.value === layout)?.label,
+    'home-layout': greeting === 'show' ? '显示问候' : '隐藏问候',
     interaction: advancedMotion ? '动效开启' : '动效关闭',
     companion: dragon ? '显示' : '隐藏',
   }
@@ -381,7 +372,7 @@ function App() {
     <div className="workspace">
       <main className={isRootPage(page) ? 'main' : 'main secondary-page'} id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
-        {previewHome && <div className="home-content" data-layout={layout} data-placement={placement}>
+        {previewHome && <div className="home-content">
           <HomeWidgets now={now} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} assets={{ idle: { src: dragonUrl } }} /> : undefined}
             showGreeting={greeting === 'show'}/>
         </div>}
@@ -401,14 +392,11 @@ function App() {
         {page === 'family' && <FamilyHouse entries={entries}/>}
         {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries}/></>}
         {settingsPage && page !== 'backup' && <PageHeading title={settingsPage} back="#me"/>}
-        {page === 'home-layout' && <div className="settings-detail settings-form">
-          <Segments label="布局" value={layout} options={layouts} onChange={setLayout}/>
-          <Segments label="功能区位置" value={placement} options={placements} onChange={setPlacement}/>
-          <SettingsGroup title="显示内容"><SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/></SettingsGroup>
-        </div>}
+        {page === 'home-layout' && <SettingsGroup title="显示内容"><SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/></SettingsGroup>}
         {page === 'profile' && <SettingsGroup title="个人资料"><label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label></SettingsGroup>}
         {page === 'appearance' && <fieldset className="theme-picker">
-          <legend>主题预览</legend>
+          <legend className="visually-hidden">主题预览</legend>
+          <p className="field-title">主题预览</p>
           <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
             <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
             <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>

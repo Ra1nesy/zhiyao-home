@@ -26,19 +26,46 @@ export const roles: Entry[] = [
   id: 'role-' + index, kind: 'role', title, detail, category: '', favorite: false, updated: 0,
 }))
 
+/** Preferences that belong to the removed timetable or wallpaper. Theme and nickname are not in this list. */
+export const retiredPreferenceKeys = [
+  'zhiyao-appreciation-button',
+  'zhiyao-home-widgets',
+  'zhiyao-home-widget-preset',
+  'zhiyao-home-layout',
+  'zhiyao-home-placement',
+] as const
+export const retiredSessionKeys = [
+  'zhiyao-learning-advanced',
+  'zhiyao-study-selected-week',
+  'zhiyao-study-day',
+] as const
+
+export function clearRetiredPreferences() {
+  for (const key of retiredPreferenceKeys) {
+    try { localStorage.removeItem(key) } catch { /* Storage can be unavailable. */ }
+  }
+  for (const key of retiredSessionKeys) {
+    try { sessionStorage.removeItem(key) } catch { /* Storage can be unavailable. */ }
+  }
+}
+
 let connection: Promise<IDBDatabase> | undefined
 function open() {
+  clearRetiredPreferences()
   connection ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('zhiyao-home', 3)
+    const request = indexedDB.open('zhiyao-home', 4)
     request.onupgradeneeded = event => {
+      const database = request.result
       if (event.oldVersion < 1) {
-        const store = request.result.createObjectStore('entries', { keyPath: 'id' })
+        const store = database.createObjectStore('entries', { keyPath: 'id' })
         roles.forEach(role => store.put(role))
       }
-      // Appearance and study stores stay in the schema. This batch does not read,
-      // write, or delete them, so an existing wallpaper or timetable is left untouched.
-      if (event.oldVersion < 2) request.result.createObjectStore('appearance')
-      if (event.oldVersion < 3) request.result.createObjectStore('study')
+      // Version 4 drops the timetable store and the wallpaper store.
+      // Theme stays in localStorage (`zhiyao-theme`) and is not stored here.
+      if (event.oldVersion < 4) {
+        if (database.objectStoreNames.contains('study')) database.deleteObjectStore('study')
+        if (database.objectStoreNames.contains('appearance')) database.deleteObjectStore('appearance')
+      }
     }
     request.onsuccess = () => {
       const database = request.result
