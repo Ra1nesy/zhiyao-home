@@ -7,10 +7,10 @@ import { BookHeart, Camera, Ellipsis, ChevronLeft, ChevronRight, Download, Heart
 import { exportBackup, list, readFullBackup, removeMany, restoreBackup, save, supportsImage } from './data'
 import type { Entry, Kind } from './data'
 import { animateDock, animateRoom, motionEnabled } from './motion'
-import { SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
-import type { SettingPage } from './settings'
+import { isRetiredSetting, SettingsIndex, settingPages, settingTitle, StorageEstimate } from './settings'
+import type { MeSwitch, SettingPage } from './settings'
 import { useImage } from './use-image'
-import { ActionBar, DetailBody, EmptyState, FormGroup, InputField, SettingsGroup, ConfirmDialog, ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, SwitchRow, topDialog } from './appearance-ui'
+import { ActionBar, DetailBody, EmptyState, FormGroup, InputField, SettingsGroup, ConfirmDialog, ChoiceMenu, Glass, JournalAdd, Modal, PageHeading, topDialog } from './appearance-ui'
 import { addAndroidBackListener, android, minimizeApp, saveLocalFile, setDarkSystemBars, tapHaptic } from './platform'
 import { Collections } from './collections'
 import { closePicture, PhotoStage } from './photo-stage'
@@ -61,6 +61,7 @@ const isRootPage = (page: Page) => page === 'home' || page === 'family' || isJou
 const parentPage = (page: Page) => isRootPage(page) ? 'home' : keys.includes(page as Kind) ? 'family' : 'me'
 const initialPage = (): Page => {
   const hash = location.hash.slice(1)
+  if (isRetiredSetting(hash)) return 'me'
   return [...keys, ...settingPages, 'me', 'family'].includes(hash) ? hash as Page : 'home'
 }
 function preference(key: string, fallback: string) {
@@ -207,6 +208,10 @@ function App() {
   useEffect(() => {
     history.scrollRestoration = 'manual'
     const change = () => {
+      if (isRetiredSetting(location.hash.slice(1))) {
+        location.replace('#me')
+        return
+      }
       const before = currentPage.current
       const after = initialPage()
       if (before === after || !main.current || !lens.current) return
@@ -237,6 +242,7 @@ function App() {
       pageMotion.current = animateRoom(main.current, from, selector ? main.current.querySelector(selector) : null)
     }
     window.addEventListener('hashchange', change)
+    if (isRetiredSetting(location.hash.slice(1))) location.replace('#me')
     return () => window.removeEventListener('hashchange', change)
   }, [])
   useEffect(() => {
@@ -353,13 +359,18 @@ function App() {
     else next.add(id)
     return next
   })
-  const summaries = {
-    profile: nickname.trim() || defaultNickname,
-    appearance: themes.find(option => option.value === theme)?.label,
-    'home-layout': greeting === 'show' ? '显示问候' : '隐藏问候',
-    interaction: advancedMotion ? '动效开启' : '动效关闭',
-    companion: dragon ? '显示' : '隐藏',
-  }
+  const profileName = nickname.trim() || defaultNickname
+  const switches: MeSwitch[] = [
+    { id: 'theme', label: '外观与主题', status: themes.find(option => option.value === theme)?.label, checked: theme === 'black', onChange: checked => setTheme(checked ? 'black' : 'white') },
+    { id: 'greeting', label: '显示问候语', checked: greeting === 'show', onChange: checked => setGreeting(checked ? 'show' : 'hide') },
+    { id: 'motion', label: '高级动效', checked: advancedMotion, onChange: setAdvancedMotion },
+    { id: 'lite', label: '轻量渲染', checked: lite === 'on', onChange: checked => setLite(checked ? 'on' : 'off') },
+  ]
+  if (android) switches.push({ id: 'haptics', label: '原生触觉反馈', checked: haptics, onChange: setHaptics })
+  switches.push(
+    { id: 'dragon', label: '显示小龙伙伴', checked: dragon, onChange: setDragon },
+    { id: 'mascot', label: '小龙动画', checked: mascotMotion === 'on', onChange: checked => setMascotMotion(checked ? 'on' : 'off') },
+  )
 
   return <div className="shell" data-platform={android ? 'android' : undefined} data-period={period}
     data-route={page} data-keyboard={geometry.keyboard} data-deep={!isRootPage(page)}
@@ -373,7 +384,7 @@ function App() {
       <main className={isRootPage(page) ? 'main' : 'main secondary-page'} id="main" ref={main}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh().catch(error => setStorageError(message(error)))}>重试</button></div>}
         {previewHome && <div className="home-content">
-          <HomeWidgets now={now} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} assets={{ idle: { src: dragonUrl } }} /> : undefined}
+          <HomeWidgets now={now} nickname={profileName} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} assets={{ idle: { src: dragonUrl } }} /> : undefined}
             showGreeting={greeting === 'show'}/>
         </div>}
         {isJournal(page) && <>
@@ -390,28 +401,9 @@ function App() {
           </div>}
         </>}
         {page === 'family' && <FamilyHouse entries={entries}/>}
-        {page === 'me' && <><PageHeading title="我的"/><SettingsIndex summaries={summaries}/></>}
+        {page === 'me' && <><PageHeading title="我的"/><SettingsIndex profile={profileName} switches={switches}/></>}
         {settingsPage && page !== 'backup' && <PageHeading title={settingsPage} back="#me"/>}
-        {page === 'home-layout' && <SettingsGroup title="显示内容"><SwitchRow label="显示问候语" checked={greeting === 'show'} onChange={checked => setGreeting(checked ? 'show' : 'hide')}/></SettingsGroup>}
         {page === 'profile' && <SettingsGroup title="个人资料"><label className="setting-row settings-control">昵称<input className="nickname" value={nickname} onChange={event => setNickname(event.target.value)} onBlur={() => setNickname(value => value.trim())} maxLength={24} placeholder={defaultNickname}/></label></SettingsGroup>}
-        {page === 'appearance' && <fieldset className="theme-picker">
-          <legend className="visually-hidden">主题预览</legend>
-          <p className="field-title">主题预览</p>
-          <div className="theme-options">{themes.map(({ value, label }) => <label className="theme-choice" key={value}>
-            <input type="radio" name="appearance" value={value} checked={theme === value} onChange={() => setTheme(value)}/>
-            <span className={'theme-swatch swatch-' + value} aria-hidden="true"/>
-            <span>{label}</span>
-          </label>)}</div>
-        </fieldset>}
-        {page === 'interaction' && <SettingsGroup title="界面反馈">
-          <SwitchRow label="高级动效" checked={advancedMotion} onChange={setAdvancedMotion}/>
-          <SwitchRow label="轻量渲染" checked={lite === 'on'} onChange={enabled => setLite(enabled ? 'on' : 'off')}/>
-          {android && <SwitchRow label="原生触觉反馈" checked={haptics} onChange={setHaptics}/>}
-        </SettingsGroup>}
-        {page === 'companion' && <SettingsGroup title="小龙伙伴">
-          <SwitchRow label="显示小龙伙伴" checked={dragon} onChange={setDragon}/>
-          <SwitchRow label="小龙动画" checked={mascotMotion === 'on'} onChange={enabled=>setMascotMotion(enabled?'on':'off')}/>
-        </SettingsGroup>}
         {page === 'storage' && <StorageEstimate/>}
         {page === 'privacy' && <div className="settings-detail">
           <p>照片和记录存放在当前站点的 IndexedDB。昵称、主题及动效偏好保存在同一浏览器的本地存储。</p>

@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Glass, SettingsGroup, SettingLink } from './appearance-ui'
+import { Glass, SettingsGroup, SettingLink, SwitchRow } from './appearance-ui'
 import { ChevronRight } from 'lucide-react'
 
 const groups = [
-  [
-    { id: 'appearance', title: '外观与主题' },
-    { id: 'home-layout', title: '首页布局' },
-    { id: 'interaction', title: '动画与交互' },
-    { id: 'companion', title: '小龙伙伴' },
-  ],
   [
     { id: 'storage', title: '存储空间' },
     { id: 'backup', title: '备份与恢复' },
@@ -21,19 +15,32 @@ export type SettingPage = 'profile' | typeof groups[number][number]['id']
 export const settingPages: SettingPage[] = ['profile', ...groups.flatMap(group => group.map(item => item.id))]
 export const settingTitle = (page: SettingPage) => page === 'profile' ? '个人资料与昵称' : groups.flatMap(group => [...group]).find(item => item.id === page)?.title
 
-export function SettingsIndex({ summaries }: { summaries: Partial<Record<SettingPage, string>> }) {
-  function group(index: number, heading: string) {
-    return <SettingsGroup title={heading}>
-      {groups[index].map(({ id, title }) => <SettingLink key={id} href={'#' + id} label={title} status={summaries[id]}/>)}
-    </SettingsGroup>
-  }
+/** Secondary pages that only held a two-state choice. Old hashes open 我的. */
+export const retiredSettingRoutes = ['appearance', 'home-layout', 'interaction', 'companion'] as const
+export const isRetiredSetting = (hash: string) => (retiredSettingRoutes as readonly string[]).includes(hash)
+
+export type MeSwitch = {
+  id: string
+  label: string
+  checked: boolean
+  status?: string
+  onChange: (checked: boolean) => void
+}
+
+export function SettingsIndex({ profile, switches }: { profile: string; switches: readonly MeSwitch[] }) {
   return <div className="settings-index">
     <Glass as="a" className="settings-profile" href="#profile">
-      <div><strong>个人资料</strong><small>昵称 · {summaries.profile}</small></div><ChevronRight size={18}/>
+      <div><strong>个人资料</strong><small>昵称 · {profile}</small></div><ChevronRight size={18}/>
     </Glass>
-    {group(0, '个性化')}
-    {group(1, '数据与安全')}
-    {group(2, '关于')}
+    <SettingsGroup title="个性化">
+      {switches.map(item => <SwitchRow key={item.id} label={item.label} status={item.status} checked={item.checked} onChange={item.onChange}/>)}
+    </SettingsGroup>
+    <SettingsGroup title="数据与安全">
+      {groups[0].map(({ id, title }) => <SettingLink key={id} href={'#' + id} label={title}/>)}
+    </SettingsGroup>
+    <SettingsGroup title="关于">
+      {groups[1].map(({ id, title }) => <SettingLink key={id} href={'#' + id} label={title}/>)}
+    </SettingsGroup>
   </div>
 }
 
