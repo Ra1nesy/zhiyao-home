@@ -511,3 +511,85 @@
 .form-group input[type="color"]::-webkit-color-swatch-wrapper { padding:0; }
 .form-group input[type="color"]::-webkit-color-swatch { border:1px solid var(--line); border-radius:7px; }
 .form-group input[type="color"]::-moz-color-swatch { border:1px solid var(--line); border-radius:7px; }
+
+/* Liquid canvas, pass 1.
+   Shared material and secondary-page chrome: iOS 26 liquid glass + HyperOS 4 islands.
+   Home layout is unchanged; this only unifies radii, blur, and grouped pages. */
+@supports (background:color-mix(in srgb,white,transparent)) and ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .shell:not([data-material="solid"]):not([data-lite="true"]) .glass[data-glass-layer] {
+    -webkit-backdrop-filter:blur(min(40px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
+    backdrop-filter:blur(min(40px,var(--layer-blur))) saturate(var(--layer-saturation,1.35));
+  }
+}
+
+.shell .button {
+  border-radius:var(--radius-pill);
+  min-height:44px;
+  padding-inline:16px;
+}
+.shell .icon-button {
+  width:40px;
+  height:40px;
+  min-width:40px;
+  min-height:40px;
+  border-radius:50%;
+}
+
+.shell .page-title:has(.back-control) {
+  align-items:center;
+  gap:10px;
+}
+.shell .page-title:has(.back-control) .back-control {
+  width:40px;
+  height:40px;
+  min-height:40px;
+  padding:0;
+  border-radius:50%;
+  background:color-mix(in srgb,var(--glass) 78%,transparent);
+  border-color:color-mix(in srgb,var(--line) 65%,transparent);
+  box-shadow:inset 0 1px 0 var(--edge-sheen,#ffffffb0);
+}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  .shell:not([data-lite="true"]):not([data-material="solid"]) .page-title .back-control {
+    -webkit-backdrop-filter:blur(18px) saturate(1.45);
+    backdrop-filter:blur(18px) saturate(1.45);
+  }
+}
+.shell .main .page-heading h1 {
+  letter-spacing:-.035em;
+  font-weight:650;
+}
+.shell .main .page-heading p {
+  font-size:var(--type-label);
+  line-height:1.45;
+}
+
+.shell :is(.settings-group,.family-room,.settings-profile,.family-album,.study-grid,.home-widget.widget-overview,.journal-card,.role-dossier) {
+  border-radius:var(--radius-surface);
+  overflow:hidden;
+}
+.shell .settings-group > :is(a,label,summary) + :is(a,label,summary) {
+  box-shadow:inset 0 .5px 0 color-mix(in srgb,var(--line) 88%,transparent);
+}
+.shell .family-room,.shell .settings-profile {
+  min-height:72px;
+  padding-inline:18px;
+}
+.shell :is(.gallery-grid .record-image,.record-image) {
+  border-radius:20px;
+}
+.shell :is(.study-form,.editor,.settings-control) :is(input:not([type="checkbox"]):not([type="range"]):not([type="radio"]):not([type="file"]),textarea,select) {
+  border-radius:var(--radius-control);
+  min-height:48px;
+}
+.shell .sliding-segments > div,
+.shell .segments > div {
+  border-radius:var(--radius-pill);
+  min-height:40px;
+}
+
+@media (max-width:760px) {
+  .shell .glass.page-sheet:not(.wide) {
+    border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;
+  }
+}
