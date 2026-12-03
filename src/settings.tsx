@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Glass, SettingsGroup, SettingLink, SwitchRow } from './appearance-ui'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, UserRound } from 'lucide-react'
 
 const groups = [
   [
@@ -15,7 +15,7 @@ export type SettingPage = 'profile' | typeof groups[number][number]['id']
 export const settingPages: SettingPage[] = ['profile', ...groups.flatMap(group => group.map(item => item.id))]
 export const settingTitle = (page: SettingPage) => page === 'profile' ? '个人资料与昵称' : groups.flatMap(group => [...group]).find(item => item.id === page)?.title
 
-/** Secondary pages that only held a two-state choice. Old hashes open 我的. */
+/** Secondary pages that only held a two-state choice. Old hashes open 设置. */
 export const retiredSettingRoutes = ['appearance', 'home-layout', 'interaction', 'companion'] as const
 export const isRetiredSetting = (hash: string) => (retiredSettingRoutes as readonly string[]).includes(hash)
 
@@ -30,6 +30,7 @@ export type MeSwitch = {
 export function SettingsIndex({ profile, switches }: { profile: string; switches: readonly MeSwitch[] }) {
   return <div className="settings-index">
     <Glass as="a" className="settings-profile" href="#profile">
+      <span className="quiet-icon" aria-hidden="true"><UserRound size={18} strokeWidth={1.75}/></span>
       <div><strong>个人资料</strong><small>昵称 · {profile}</small></div><ChevronRight size={18}/>
     </Glass>
     <SettingsGroup title="个性化">

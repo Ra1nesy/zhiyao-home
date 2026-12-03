@@ -13,10 +13,10 @@
   --dock-mobile-bottom:calc(7px + var(--safe-bottom));
 }
 [data-theme="white"] .shell {
-  --surface:#f7f7f9; --glass:#f7f7fa; --soft:#e9e9ed;
+  --surface:#fff; --glass:#fff; --soft:#f3f3f5;
 }
 [data-theme="black"] .shell {
-  --surface:#1b1b1e; --glass:#212125; --soft:#303035;
+  --surface:#1c1c1e; --glass:#1c1c1e; --soft:#2c2c2e;
   --edge-sheen: #ffffff44;
   --edge-return: #ffffff16;
   --edge-shade: #0006;
@@ -799,4 +799,70 @@
   font-size: 13px;
   font-weight: 600;
   letter-spacing: .02em;
+}
+
+/* Flat black-and-white surfaces. Cards sit on the page color; nothing is frosted. */
+html, body { background: var(--bg); }
+.shell { min-height: 100dvh; background: var(--bg); }
+.shell .glass,
+.shell .glass[data-glass-layer],
+.shell .page-title .back-control,
+.shell .secondary-page .page-empty,
+.shell .secondary-page .settings-detail,
+.shell .secondary-page > p,
+.shell .backup-grid .feature,
+.shell .backup-note,
+.shell .roles-grid .role-dossier,
+.shell .wardrobe-grid .outfit-card,
+.shell .journal-card,
+.shell .form-group,
+.shell .secondary-page .glass.toolbar,
+.shell .secondary-page .batch-toolbar {
+  background: var(--surface);
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.shell .glass.dock {
+  background: var(--surface);
+  box-shadow: 0 6px 20px #00000012;
+}
+[data-theme="black"] .shell .glass.dock { box-shadow: 0 6px 20px #0008; }
+.shell .dock-lens { background: var(--soft); box-shadow: none; }
+.shell .button.primary { background: var(--accent); color: var(--solid-ink); border-color: transparent; }
+.shell .button.secondary { background: var(--soft); color: var(--text); border-color: transparent; }
+.quiet-icon {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none;
+  border-radius: 10px; background: var(--soft); color: var(--text);
+}
+.room-thumb { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; background: var(--soft); }
+.family-layout { max-width: 640px; }
+.family-layout .settings-group { padding: 0; }
+.family-layout .family-room {
+  display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px;
+  min-height: 64px; margin: 0; padding: 10px 16px; background: none; border: 0; border-radius: 0; box-shadow: none;
+}
+.family-layout .family-copy { display: grid; gap: 2px; min-width: 0; justify-items: start; }
+.family-layout .family-copy strong { font-size: 16px; font-weight: 560; }
+.family-layout .family-copy small {
+  margin: 0; max-width: none; text-align: left; color: var(--muted); font-size: 13px; white-space: normal;
+}
+.settings-profile { justify-content: flex-start; }
+.settings-profile > div { flex: 1; text-align: left; }
+.family-layout .family-room > svg { color: var(--muted); }
+.family-layout .quiet-icon, .settings-profile .quiet-icon { color: var(--text); }
+.settings-index .settings-switch, .settings-index .settings-group a { min-height: 56px; }
+.settings-index .settings-section { margin-bottom: 12px; }
+.shell[data-route="me"] .page-heading { margin-bottom: 12px; }
+.settings-profile { gap: 12px; }
+.shell:not([data-lite="true"]) .glass[data-glass-layer],
+.shell .glass[data-glass-layer],
+.shell dialog,
+.shell .preview-tools,
+.shell .toast,
+.shell .page-title .back-control {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
