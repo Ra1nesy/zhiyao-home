@@ -1,7 +1,7 @@
 import { Camera, ChevronRight } from 'lucide-react'
 import { Glass, PageHeading } from './appearance-ui'
 import type { Entry } from './data'
-import { useImage } from './wallpaper'
+import { useImage } from './use-image'
 
 const rooms = [
   { id: 'role', title: '角色档案', summary: (entries: Entry[]) => entries.filter(entry => entry.kind === 'role').length + ' 份档案' },
