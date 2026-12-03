@@ -44,13 +44,17 @@ const studyPages = ['study', ...Object.keys(studyRoutes)]
 const isStudyPage = (page: Page): page is StudyRoute => studyPages.includes(page)
 const keys = Object.keys(sections) as Kind[]
 const themes = [
-  { value: 'system', label: '跟随系统' },
   { value: 'white', label: '纯白极简' },
   { value: 'black', label: '曜石黑' },
-  { value: 'light', label: '奶油暖粉' },
-  { value: 'dark', label: '玫瑰夜色' },
-  { value: 'mint', label: '清新晨光' },
-]
+] as const
+
+function readTheme(): typeof themes[number]['value'] {
+  const saved = preference('zhiyao-theme', 'system')
+  if (saved === 'black' || saved === 'dark') return 'black'
+  if (saved === 'white' || saved === 'light' || saved === 'mint') return 'white'
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'black' : 'white'
+}
+
 const layouts = [{ value: 'compact', label: '紧凑' }, { value: 'standard', label: '标准' }, { value: 'scenic', label: '壁纸优先' }] as const
 const placements = [{ value: 'top', label: '上方' }, { value: 'center', label: '中间' }, { value: 'bottom', label: '下方' }] as const
 
@@ -210,7 +214,7 @@ function App() {
   })
   const [pendingBackup, setPendingBackup] = useState<ReturnType<typeof readFullBackup>>()
   const [working, setWorking] = useState(false)
-  const [theme, setTheme] = useState(() => preference('zhiyao-theme', 'system'))
+  const [theme, setTheme] = useLocalPreference('zhiyao-theme', readTheme)
   const [nickname, setNickname] = useState(() => preference('zhiyao-nickname', '').slice(0, 24))
   const [mascotMotion, setMascotMotion] = useLocalPreference('zhiyao-mascot-motion', () => preference('zhiyao-mascot-motion','on'))
   const [dragon, setDragon] = useState(() => preference('zhiyao-dragon', 'show') === 'show')
@@ -380,16 +384,8 @@ function App() {
     return () => system.removeEventListener('change', apply)
   }, [advancedMotion])
   useEffect(() => {
-    const media = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const effective = theme === 'system' ? (media.matches ? 'black' : 'white') : theme
-      document.documentElement.dataset.theme = effective
-      setDarkSystemBars(independentTone ? independentTone === 'dark' : showWallpaper ? ink === 'light' : ['dark', 'black'].includes(effective))
-    }
-    apply()
-    media.addEventListener('change', apply)
-    try { localStorage.setItem('zhiyao-theme', theme) } catch { /* Session-only preference. */ }
-    return () => media.removeEventListener('change', apply)
+    document.documentElement.dataset.theme = theme
+    setDarkSystemBars(independentTone ? independentTone === 'dark' : showWallpaper ? ink === 'light' : theme === 'black')
   }, [theme, showWallpaper, ink, independentTone])
   useEffect(() => {
     try { localStorage.setItem('zhiyao-dragon', dragon ? 'show' : 'hide') } catch { /* Session-only preference. */ }
@@ -551,7 +547,7 @@ function App() {
           <p>应用只从服务器读取网页静态资源。选择或编辑图片不会上传，导出的 JSON 包含可读取的原图和文字，请自行保管。</p>
           <p>同一浏览器配置下可访问本站的人员可打开小屋。清除站点数据或更换浏览器后，需要从备份恢复资料。</p>
         </div>}
-        {page === 'version' && <p>知遥的小屋 · V1.6.4</p>}
+        {page === 'version' && <p>知遥的小屋 · V1.6.4.1</p>}
         {page === 'about' && <div className="settings-detail"><p>知遥的小屋</p><p>收藏照片、穿搭与日常记忆的本地空间。</p></div>}
         {section && <>
           <>{page !== 'memory' && <PageHeading title={section.title} back="#family" room={page}

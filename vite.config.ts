@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
       this.emitFile({
         type: 'asset',
         fileName: 'resource-version.json',
-        source: JSON.stringify({ version: pkg.version, bridgeApi: 1, channel: mode === 'android' ? 'bundled' : 'web' }),
+        source: JSON.stringify({ version: pkg.releaseVersion, bridgeApi: 1, channel: mode === 'android' ? 'bundled' : 'web' }),
       })
     },
   }],
