@@ -331,13 +331,13 @@
 .home-topline .icon-button { color:inherit; background:transparent; border:none; min-width:44px; min-height:44px; }
 .home-topline .icon-button svg { width:20px; height:20px; stroke-width:1.65; }
 .overview-welcome { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; }
-.overview-welcome > .mascot { width:52px; height:47px; }
+.overview-welcome > .mascot:not(:has(img)) { width:52px; height:47px; }
 .overview-welcome .widget-greeting h1 { margin:0; font-size:clamp(20px,5.6vw,29px); }
 .overview-welcome .widget-greeting { gap:4px; }
 .overview-welcome + .overview-course { border-top:1px solid var(--line); padding-top:10px; }
 .overview-idle { font-size:var(--type-label); color:var(--muted); }
 .learning-overview { gap:10px; }
-.home-widget[data-wide="false"] .overview-welcome > .mascot { width:36px; margin-inline:0; }
+.home-widget[data-wide="false"] .overview-welcome > .mascot:not(:has(img)) { width:36px; margin-inline:0; }
 
 @media(max-width:760px) {
   .shell[data-route="study"] .main { padding-inline:clamp(7px,2vw,12px); padding-top:clamp(22px,4.7svh,44px); }

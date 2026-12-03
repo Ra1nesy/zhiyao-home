@@ -74,7 +74,7 @@
 .home-widget .dragon-corner { justify-content:center; min-height:41px; }
 .home-widget .dragon-button { width:50px; height:42px; }
 .home-widget .dragon-pose { inset:-17px -13px; scale:.67; }
-.mascot { position:relative; display:block; width:68px; height:54px; margin:auto; pointer-events:none; }
+.mascot { position:relative; display:block; width:108px; height:148px; margin:auto; pointer-events:none; }
 .mascot .dragon-art { inset:-12px -4px; scale:.74; filter:none; }
 .mascot img { width:100%; height:100%; object-fit:contain; }
 .mascot[data-state="idle"] .dragon-art,.mascot[data-state="studying"] .dragon-art,.mascot[data-state="sleeping"] .dragon-art { animation:none; }

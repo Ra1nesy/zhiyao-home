@@ -26,6 +26,7 @@ import { useDisplayGeometry } from './use-display-geometry'
 import { StudyCenter, studyRoutes } from './study/center'
 import type { StudyRoute } from './study/center'
 import { HomeWidgets } from './home-widgets'
+import dragonUrl from './dragon-mascot.png'
 import { Mascot } from './mascot'
 import type { MascotState } from './mascot'
 import { classClock } from './study/calendar'
@@ -493,7 +494,7 @@ function App() {
       }}>
         {storageError && <div className="error" role="alert">无法打开本地储存：{storageError} <button className="button secondary" onClick={() => refresh(true).catch(error => setStorageError(message(error)))}>重试</button></div>}
         {previewHome && <div className="home-content" data-layout={layout} data-placement={placement}>
-          <HomeWidgets study={study} now={now} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} /> : undefined}
+          <HomeWidgets study={study} now={now} nickname={nickname.trim() || defaultNickname} mascot={dragon ? <Mascot state={mascotState} animated={advancedMotion && mascotMotion === 'on'} assets={{ idle: { src: dragonUrl } }} /> : undefined}
             showGreeting={greeting === 'show'} readOnly={editingWallpaper}
             tools={showAppreciation === 'show' && <button ref={appreciationButton} className="icon-button" aria-label="纯净欣赏" onClick={() => setAppreciating(true)}><Eye size={20}/></button>}/>
         </div>}
