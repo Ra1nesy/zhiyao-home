@@ -374,14 +374,27 @@
   .shell[data-route="study"][data-deep="false"] .study-day-slots { height:calc(100% - var(--day-height)); }
 }
 .study-period-axis { row-gap:0; }
-.study-period-label { min-width:0; display:grid; place-content:center; gap:3px; text-align:center; }
-.study-period-label b { font-size:10px; line-height:1.15; overflow-wrap:anywhere; }
+.study-period-label { min-width:0; display:grid; place-content:center; gap:2px; text-align:center; }
+.study-period-label b { font-size:clamp(10px,2.8vw,11px); font-weight:600; line-height:1.15; letter-spacing:-.03em; color:var(--text); overflow-wrap:anywhere; }
 .study-period-label b span { display:inline; color:inherit; font:inherit; font-variant-numeric:tabular-nums; }
-.study-period-label small { font-size:8px; color:var(--muted); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; line-height:1.15; }
+.study-period-label small { font-size:9px; letter-spacing:-.045em; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; line-height:1.15; }
 .study-day-column .study-day b { font-size:12px; }
-.study-day[aria-current="date"] { border:1px solid var(--glass-edge,var(--line)); border-radius:11px; background:var(--soft); }
-.study-day-slots .study-slot { border:0; background:color-mix(in srgb,var(--soft) 50%,transparent); border-radius:8px; margin-block:2px; }
-.study-day-slots .study-slot-add { opacity:.48; }
+.study-day[aria-current="date"] {
+  border:0; border-radius:12px;
+  background:color-mix(in srgb,var(--text) 8%,var(--surface));
+}
+.study-day[aria-current="date"] b { font-weight:650; }
+.study-day-slots .study-slot { border:0; background:color-mix(in srgb,var(--soft) 36%,transparent); border-radius:12px; margin-block:2px; }
+.study-day-column:has(.study-day[aria-current="date"]) .study-slot {
+  background:color-mix(in srgb,var(--soft) 62%,transparent);
+}
+.study-day-slots .study-slot-add {
+  opacity:.36; font-size:16px; font-weight:300; line-height:1;
+  color:var(--muted);
+  transition:opacity var(--time-return) var(--ease-continue), scale var(--time-press) var(--ease-continue);
+}
+.study-day-slots .study-slot-add:is(:hover,:focus-visible) { opacity:.88; }
+.study-day-slots .study-slot-add:active { opacity:1; scale:.92; }
 .study-day-slots .study-course {
   isolation:isolate;
   color:var(--text);
@@ -548,10 +561,10 @@
   padding-inline:16px;
 }
 .shell .icon-button {
-  width:40px;
-  height:40px;
-  min-width:40px;
-  min-height:40px;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
   border-radius:50%;
 }
 
@@ -560,9 +573,9 @@
   gap:10px;
 }
 .shell .page-title:has(.back-control) .back-control {
-  width:40px;
-  height:40px;
-  min-height:40px;
+  width:44px;
+  height:44px;
+  min-height:44px;
   padding:0;
   border-radius:50%;
   background:color-mix(in srgb,var(--glass) 78%,transparent);
@@ -891,4 +904,56 @@
     -webkit-backdrop-filter: blur(18px) saturate(1.35);
     backdrop-filter: blur(18px) saturate(1.35);
   }
+}
+
+/* Craft pass: quieter empties, readable timetable type, 44px icon targets.
+   Layout, copy, and the phone timetable's dock clearance stay as they are. */
+.shell .journal-add.icon-button {
+  width: 54px;
+  height: 54px;
+  min-width: 54px;
+  min-height: 54px;
+}
+.shell .range-control .icon-button {
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  min-height: 36px;
+}
+.study-grid :focus-visible { outline-offset: -3px; }
+
+.family-cover {
+  background: color-mix(in srgb, var(--soft) 42%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent);
+  color: color-mix(in srgb, var(--muted) 82%, transparent);
+}
+.family-cover svg { width: 28px; height: 28px; }
+.family-caption > svg, .family-room > svg { width: 18px; height: 18px; }
+.shell :is(.family-room, .family-album, .settings-index .settings-group a) {
+  transition: scale var(--time-return) var(--ease-spring), background-color var(--time-return) var(--ease-continue);
+}
+.shell :is(.family-room, .family-album, .settings-index .settings-group a):active { scale: .985; }
+
+.shell[data-deep="false"] .page-empty { gap: 8px; }
+.shell[data-deep="false"] .page-empty > span {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 2px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--soft) 62%, var(--surface));
+}
+.shell[data-deep="false"] .page-empty > span svg { width: 22px; height: 22px; }
+.shell[data-deep="false"] .page-empty h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+.shell[data-deep="false"] .page-empty p { margin: 0; font-size: 14px; line-height: 1.55; }
+
+@media (min-width: 761px) {
+  .shell .dock { width: min(468px, calc(100% - 48px)); }
+  .shell .dock a { letter-spacing: 0; white-space: nowrap; font-size: 13px; }
 }
