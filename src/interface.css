@@ -350,6 +350,29 @@
   --day-height:47px;
   grid-template-columns:clamp(50px,16vw,72px) repeat(7,minmax(0,1fr)); gap:2px; padding:6px;
 }
+/* Phone week timetable: the fixed 260px reserve above does not include the bottom dock,
+   so the last row is painted under the nav. Fill only the space above that dock.
+   Rows stay between 40px and 104px; 14px is the grid's vertical padding and border.
+   Extra periods scroll inside the page, and the dock clearance remains. */
+@media (max-width:760px) {
+  .shell[data-route="study"][data-deep="false"] .main {
+    display:flex; flex-direction:column; height:100svh; overflow:auto;
+  }
+  .shell[data-platform="android"][data-route="study"][data-deep="false"] .main {
+    height:calc(100svh - var(--safe-top));
+  }
+  .shell[data-route="study"][data-deep="false"] .main > :not(.study-grid) { flex:none; }
+  .shell[data-route="study"][data-deep="false"] .timetable-week { margin-top:0; }
+  .shell[data-route="study"][data-deep="false"] .study-grid[data-glass-layer] {
+    flex:1 1 auto; align-self:stretch;
+    min-height:calc(var(--day-height) + 40px * var(--period-count) + 14px);
+    max-height:calc(var(--day-height) + 104px * var(--period-count) + 14px);
+    container-type:size;
+    --period-height:max(40px,calc((100cqh - var(--day-height)) / var(--period-count)));
+  }
+  .shell[data-route="study"][data-deep="false"] :is(.study-period-axis,.study-day-column) { height:100%; min-height:0; }
+  .shell[data-route="study"][data-deep="false"] .study-day-slots { height:calc(100% - var(--day-height)); }
+}
 .study-period-axis { row-gap:0; }
 .study-period-label { min-width:0; display:grid; place-content:center; gap:3px; text-align:center; }
 .study-period-label b { font-size:10px; line-height:1.15; overflow-wrap:anywhere; }
